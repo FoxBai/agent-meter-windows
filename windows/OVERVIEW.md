@@ -14,7 +14,7 @@
 
 </div>
 
-基于 [Gary23333/agent-meter](https://github.com/Gary23333/agent-meter) 的独立 Windows 移植版。**Alpha 51** 已同步上游 11 月 24 日主线。首次扫描会先展示近期 Codex 用量小计。
+基于 [Gary23333/agent-meter](https://github.com/Gary23333/agent-meter) 的独立 Windows 移植版。当前版本已同步上游 11 月 24 日主线。首次扫描会先展示近期 Codex 用量小计。压缩历史较多时，可在托盘菜单开启「加速 Codex 历史扫描」以缩短下次启动的等待时间。
 
 <p align="center">
   <img src="assets/screenshot.png" width="400" alt="深色托盘弹层，虚构演示数据">
@@ -185,7 +185,7 @@ dotnet build windows\AgentMeter.Windows -c Release
 | 托盘没有数字 | 检查「托盘余量」来源及对应账户开关；数据未知、超过 30 分钟或窗口已到重置时间时恢复为应用图标 |
 | 没有 Codex 额度 | 确认已登录的 `codex.exe` 在 PATH 或 Codex Desktop 安装目录中，再刷新 |
 | 没有本机历史 | 确认当前 Windows 用户已使用过对应工具且记录仍在；可用 `CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`DSH_HOME`、`KIMI_CODE_HOME`、`XDG_DATA_HOME` 或 `OPENCODE_DB` 指定路径 |
-| 首次刷新慢 | 首次需要扫描历史，后续复用有限的内存缓存；退出、文件变化或缓存淘汰后需要重新读取 |
+| 首次刷新慢 | 首次需要扫描历史。可勾选「加速 Codex 历史扫描」，完成一次刷新后，重启也能复用未改动的压缩日志 |
 | 数字与官方页面不同 | 核对账户额度和本机历史的范围、周期、更新时间与不完整来源提示 |
 
 更多交互见[快速使用](QUICK_START.md)，布局和失焦规则见[弹层设计](DESIGN.md)。

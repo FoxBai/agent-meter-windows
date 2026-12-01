@@ -334,7 +334,7 @@ def _rollout_priority(path):
         return (False, 0, str(path))
 
 
-def load_codex(*roots, zstd_binary=None, diagnostics=None, on_rollout=None):
+def load_codex(*roots, zstd_binary=None, diagnostics=None, on_rollout=None, archive_index=None):
     records = []
     present = [Path(root) for root in roots if root and Path(root).is_dir()]
     if not present:
@@ -361,7 +361,10 @@ def load_codex(*roots, zstd_binary=None, diagnostics=None, on_rollout=None):
                 # shared bounded cache than lists of Python numbers/tuples.
                 def pack_rollout(p):
                     return json.dumps(_parse_codex_file(p, route, zstd_binary), separators=(",", ":")).encode()
-                packed = _cache.read(path, pack_rollout, "codex_rollout")
+                def read_source(p):
+                    return _cache.read(p, pack_rollout, "codex_rollout")
+                packed = (archive_index.read(path, read_source)
+                          if archive_index is not None and is_compressed(path) else read_source(path))
                 rows = json.loads(packed)
             except SourceError as exc:
                 reason = exc.code
@@ -380,6 +383,8 @@ def load_codex(*roots, zstd_binary=None, diagnostics=None, on_rollout=None):
     if diagnostics is not None:
         diagnostics.update(rollouts_read=len(seen), rollouts_skipped=skipped,
                            duplicate_copies=sum(len(copies)-1 for copies in paths.values()))
+        if archive_index is not None:
+            diagnostics["archive_index_hits"] = archive_index.hits
         if skipped:
             diagnostics["reason"] = reason
     if skipped and not seen:
@@ -508,9 +513,10 @@ def claude_tokens_metric(root, now, zone=ZoneInfo("Asia/Shanghai"), desktop_root
 
 
 def codex_tokens_metric(sessions_dir, archives_dir, now, zone=ZoneInfo("Asia/Shanghai"),
-                        zstd_binary=None, on_rollout=None):
+                        zstd_binary=None, on_rollout=None, archive_index=None):
     diagnostics = {}
-    records = load_codex(sessions_dir, archives_dir, zstd_binary=zstd_binary, diagnostics=diagnostics, on_rollout=on_rollout)
+    records = load_codex(sessions_dir, archives_dir, zstd_binary=zstd_binary, diagnostics=diagnostics,
+                         on_rollout=on_rollout, archive_index=archive_index)
     value = _metric_value(records, now, zone, "codex", "codex_cli_local_rollouts",
                           "cumulative_total_diff_per_session")
     value["scan"] = diagnostics

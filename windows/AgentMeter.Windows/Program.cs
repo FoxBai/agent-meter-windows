@@ -180,6 +180,33 @@ internal sealed partial class MeterContext : ApplicationContext
                 refreshInterval.DropDownItems.Add(item);
             }
             menu.Items.Add(refreshInterval);
+            var archiveMarker = Path.Combine(AccountPreferences.DefaultDirectory, "codex-archive-index.enabled");
+            var archiveIndex = new ToolStripMenuItem("加速 Codex 历史扫描")
+            {
+                Checked = File.Exists(archiveMarker),
+                ToolTipText = "在本机保存压缩会话的用量索引，重启后可复用。关闭后清理索引。"
+            };
+            archiveIndex.Click += async (_, _) =>
+            {
+                try
+                {
+                    if (archiveIndex.Checked) File.Delete(archiveMarker);
+                    else
+                    {
+                        Directory.CreateDirectory(AccountPreferences.DefaultDirectory);
+                        using var marker = File.Open(archiveMarker, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    MessageBox.Show(window, "无法保存开关，请检查本机 Agent Meter 设置目录的写入权限。",
+                        "Codex 历史扫描", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                archiveIndex.Checked = File.Exists(archiveMarker);
+                await window.RefreshData();
+            };
+            menu.Items.Add(archiveIndex);
             var accounts = new ToolStripMenuItem("账户查询");
             var accountItems = new Dictionary<string, ToolStripMenuItem>();
             foreach (var provider in new[] { "Codex", "Kimi", "Claude", "MiniMax", "DeepSeek", "WorkBuddy", "ZCode", "Volcengine", "MiMo", "Qoder", "Trae" })

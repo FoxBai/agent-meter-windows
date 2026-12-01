@@ -37,6 +37,7 @@ from windows.forecast import forecast_summary
 from windows.cost_medals import daily_cost_metric
 from windows.budget import budget_from_compact
 from windows.codex_image_files import image_files, medal_image_source
+from windows.codex_archive_index import CodexArchiveIndex
 from agent_meter.collection import CARDS, LEDGER_SCHEMA, load_ledger, medals, save_ledger, track_windows
 from agent_meter.deepseek import collect_deepseek
 from agent_meter.web_sources import collect_workbuddy, collect_qoder_web, collect_trae
@@ -242,7 +243,7 @@ def account_sources(home, now, disabled_accounts=frozenset(), enable_minimax=Fal
         return result("codex"), {"Kimi Code": result("kimi"), "Claude Code": result("claude"), "MiniMax Code": minimax}
 
 
-def histories(home, now, progress=None):
+def histories(home, now, progress=None, index_directory=None):
     codex = Path(os.environ.get("CODEX_HOME") or home / ".codex")
     claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
     kimi_root = Path(os.environ.get("KIMI_CODE_HOME") or home / ".kimi-code")
@@ -255,9 +256,13 @@ def histories(home, now, progress=None):
         if opencode_override == ":memory:":
             raise SourceError("opencode_memory_database")
         return collect_opencode_tokens(opencode_path, now)["metrics"]["tokens"]
+    def codex_usage():
+        with CodexArchiveIndex(index_directory) as index:
+            return codex_tokens_metric(codex / "sessions", codex / "archived_sessions", now,
+                                       on_rollout=recent_usage_progress(now, progress) if progress else None,
+                                       archive_index=index if index.db is not None else None)
     return {
-        "Codex": lambda: codex_tokens_metric(codex / "sessions", codex / "archived_sessions", now,
-                                            on_rollout=recent_usage_progress(now, progress) if progress else None),
+        "Codex": codex_usage,
         "Claude Code": lambda: claude_tokens_metric(claude / "projects", now),
         "Gemini CLI": lambda: collect_gemini_sessions(home / ".gemini", now)["metrics"]["tokens"],
         "WorkBuddy": lambda: collect_workbuddy_tokens(home / ".workbuddy" / "projects", now),
@@ -359,14 +364,14 @@ def forecast_only(directory):
                                                  fetchers=default_fetchers(with_history=True)))
 
 
-def collect(local_only=False, home=None, account_only=False, disabled_accounts=frozenset(), enable_minimax=False, saved_accounts=None, progress=None):
+def collect(local_only=False, home=None, account_only=False, disabled_accounts=frozenset(), enable_minimax=False, saved_accounts=None, progress=None, index_directory=None):
     now = time.time()
     home = Path(home) if home else Path.home()
     if account_only:
         codex, other_accounts = account_sources(home, now, disabled_accounts, enable_minimax, saved_accounts)
         return {"version": 1, "observed_at": int(now),
                 "account": codex, "other_accounts": other_accounts, "history": {}}
-    jobs = histories(home, now, progress)
+    jobs = histories(home, now, progress, index_directory)
     with ThreadPoolExecutor(max_workers=4) as executor:
         futures = {name: executor.submit(guarded, fn) for name, fn in jobs.items()}
         codex_root = Path(os.environ.get("CODEX_HOME") or home / ".codex")
@@ -893,7 +898,7 @@ def recent_usage_progress(now, emit):
 
 
 def history_worker(home=None, prices_dir=None):
-    """在刷新之间保留内存缓存；源文件变化时失效，不落盘会话或凭据。"""
+    """保留进程内缓存，按用户设置复用本机压缩日志的用量索引。"""
     records_cache.max_bytes = 128 * 1024 * 1024
     records_cache.max_entries = 50000
     for line in sys.stdin:
@@ -907,7 +912,8 @@ def history_worker(home=None, prices_dir=None):
                 raise ValueError("invalid request")
             def emit(frame):
                 print(json.dumps(frame, separators=(",", ":")), flush=True)
-            snapshot = collect(local_only=True, home=home, progress=emit if streaming else None)
+            snapshot = collect(local_only=True, home=home, progress=emit if streaming else None,
+                               index_directory=prices_dir)
             result = compact_history(snapshot, load_price_table(prices_dir))
             try:
                 result["budget"] = budget_from_compact(result, prices_dir) if prices_dir else {"status": "disabled"}
