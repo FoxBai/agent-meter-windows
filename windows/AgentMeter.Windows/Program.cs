@@ -1682,6 +1682,8 @@ internal sealed partial class MeterWindow : Form
         scanLabels = null;
         while (content.Controls.Count > 0) content.Controls[0].Dispose();
         bool scanningHistory = GetString(GetValue(GetValue(root, "history"), "历史统计"), "status", "") == "loading";
+        if (ReferenceEquals(snapshotText, lastSnapshot) && status.Text.Contains("上次账户明细"))
+            status.Text = scanningHistory ? "正在刷新 · 本机账本扫描中" : "正在刷新…";
         if (scanningHistory && view is View.Accounts or View.Usage) AddHistoryScanCard();
         if (view == View.Accounts)
         {

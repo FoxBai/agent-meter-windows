@@ -14,7 +14,7 @@
 
 </div>
 
-基于 [Gary23333/agent-meter](https://github.com/Gary23333/agent-meter) 的独立 Windows 移植版。当前为 **Alpha 51**：已有可运行的便携包，功能、材质和动效仍在向 macOS 原版靠拢。
+基于 [Gary23333/agent-meter](https://github.com/Gary23333/agent-meter) 的独立 Windows 移植版。**Alpha 51** 已同步上游 11 月 24 日主线。首次扫描会先展示近期 Codex 用量小计。
 
 <p align="center">
   <img src="assets/screenshot.png" width="400" alt="深色托盘弹层，虚构演示数据">
@@ -198,6 +198,6 @@ Windows 新代码、注释与文档以中文为主。修改前阅读 [贡献说�
 
 ## 致谢与许可
 
-感谢 [Gary23333/agent-meter](https://github.com/Gary23333/agent-meter) 提供原版设计、采集器和素材。移植基准为 [`ac547d0`](https://github.com/Gary23333/agent-meter/commit/ac547d0dd56031cad70c3f0adf6266ce96a69bf9)，Windows 原生界面与适配层位于 [`windows/`]()。本项目是独立移植版，并非上游或任何 Agent 服务商的官方发行版。
+感谢 [Gary23333/agent-meter](https://github.com/Gary23333/agent-meter) 提供原版设计、采集器和素材。最初的移植基准为 [`ac547d0`](https://github.com/Gary23333/agent-meter/commit/ac547d0dd56031cad70c3f0adf6266ce96a69bf9)，Windows 原生界面与适配层位于 [windows 目录](./)。本项目是独立移植版，并非上游或任何 Agent 服务商的官方发行版。
 
 [MIT](../LICENSE)，保留原作者 Gary23333 的版权声明；第三方组件和素材遵循各自许可，见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。

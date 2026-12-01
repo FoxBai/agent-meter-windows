@@ -88,7 +88,7 @@ The new Kimi, OpenCode, MiniMax Code, MiMo Code, DevECo and Qoder CN readers hav
 
 ### Download the preview
 
-Download [Windows Alpha 49](https://github.com/FoxBai/agent-meter-windows/releases), extract `AgentMeter-Windows-x64.zip`, and run `AgentMeter.Windows.exe` from the extracted folder. When updating, exit the previous version from its tray menu first. The portable bundle includes the application runtime. The 3D pet and the WorkBuddy, MiMo, Qoder and TRAE sign-in windows require WebView2 Runtime. This unsigned preview includes a SHA-256 checksum on the release page. The [Windows test record](windows/PORT_PLAN.md) documents the Explorer interactions and display scales tested with fictional accounts. Mixed-DPI displays and a clean physical installation still need device testing.
+Download [Windows Alpha 49](https://github.com/FoxBai/agent-meter-windows/releases), extract `AgentMeter-Windows-x64.zip`, and run `AgentMeter.Windows.exe` from the extracted folder. When updating, exit the previous version from its tray menu first. The portable bundle includes the application runtime. The 3D pet and the WorkBuddy, MiMo, Qoder and TRAE sign-in windows require WebView2 Runtime. This unsigned preview includes a SHA-256 checksum on the release page. The [Windows test record](PORT_PLAN.md) documents the Explorer interactions and display scales tested with fictional accounts. Mixed-DPI displays and a clean physical installation still need device testing.
 
 ### Build from source
 
@@ -150,7 +150,7 @@ This Windows port reads local session ledgers only for aggregate usage. Check th
 
 ## Development and attribution
 
-The native Windows interface and adapter are in [`windows/`](). The Python collectors in [`agent_meter/`](../agent_meter/) are adapted from [Gary23333/agent-meter](https://github.com/Gary23333/agent-meter), baseline commit [`ac547d0`](https://github.com/Gary23333/agent-meter/commit/ac547d0dd56031cad70c3f0adf6266ce96a69bf9). The original copyright notice and MIT license are retained in [LICENSE](../LICENSE); see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) for upstream notices. This is an independent port, not an official release of the original project or of any agent provider.
+The native Windows interface and adapter are in [the Windows directory](./). The Python collectors in [`agent_meter/`](../agent_meter/) are adapted from [Gary23333/agent-meter](https://github.com/Gary23333/agent-meter), initial port baseline [`ac547d0`](https://github.com/Gary23333/agent-meter/commit/ac547d0dd56031cad70c3f0adf6266ce96a69bf9). The original copyright notice and MIT license are retained in [LICENSE](../LICENSE); see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) for upstream notices. This is an independent port, not an official release of the original project or of any agent provider.
 
 ## Contributing
 

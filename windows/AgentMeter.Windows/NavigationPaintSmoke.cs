@@ -175,10 +175,10 @@ internal sealed partial class MeterWindow
         using (var pending = System.Text.Json.JsonDocument.Parse(loading.ToJsonString())) Render(pending.RootElement);
         using (var sample = System.Text.Json.JsonDocument.Parse("""{"today":12345,"week":678901,"read":2,"total":500}"""))
             ShowRecentCodex(sample.RootElement);
-        if (scanLabels?.Value.Text != "今日 12.35K Token") throw new InvalidOperationException("账户页没有显示扫描小计");
+        if (scanLabels?.Today.Text != "12.35K") throw new InvalidOperationException("账户页没有显示扫描小计");
         SetView(View.Usage);
-        if (scanLabels?.Detail.Text != "近 7 天 678.9K Token  ·  已读 2/500 份日志" ||
-            content.Controls.Find("usage-export-data", true).Length != 0)
+        if (scanLabels?.Week.Text != "678.9K" || scanLabels?.Progress.Text != "已读 2/500 份日志  ·  正在补齐历史用量" ||
+            status.Text.Contains("上次账户明细") || content.Controls.Find("usage-export-data", true).Length != 0)
             throw new InvalidOperationException("切页后扫描进度或导出状态错误");
         Refresh();
         using (var picture = new Bitmap(ClientSize.Width, ClientSize.Height))
