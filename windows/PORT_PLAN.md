@@ -1,6 +1,6 @@
 # Windows 版移植与验收计划
 
-最初从 [Gary23333/agent-meter](https://github.com/Gary23333/agent-meter) v0.11.0（`ac547d0`）开始移植。Alpha 51 已接入上游 2026 年 11 月 24 日主线（`cfe9e5b`），目标是完成具备相近功能完整度与视觉质量的 Windows 版本。系统托盘是常驻入口；账户额度与本机账本分别计量。保留原作者 MIT 版权声明，并在仓库、安装包中说明依赖与来源。
+最初从 [Gary23333/agent-meter](https://github.com/Gary23333/agent-meter) v0.11.0（`ac547d0`）开始移植。Alpha 54 已接入上游 0.13.6（`497c1ef`），目标是完成具备相近功能完整度与视觉质量的 Windows 版本。系统托盘是常驻入口；账户额度与本机账本分别计量。保留原作者 MIT 版权声明，并在仓库、安装包中说明依赖与来源。
 
 ## 下一轮验收重点
 
@@ -9,6 +9,18 @@
 3. **走通最常用的数据路径。** 先选 Codex 和另一个已有授权的常用来源，从打开托盘、手动刷新一直核对到用量导出。额度按服务端同一时间窗口核对，本机 Token 按本机账本核对。README 分别标出已实测、仅有虚构数据验证和待适配的来源。
 
 下一次面向用户的发版优先交付能在托盘里看到的修复，附复现条件、前后画面和验证范围。验证阶段使用 [中文问题反馈](https://github.com/FoxBai/agent-meter-windows/issues/new/choose) 收集版本、屏幕缩放、触发步骤。稳定版仍需覆盖实体设备上的常用操作。
+
+## Alpha 54 核对 Codex 日志读取情况
+
+上游 [0.13.6](https://github.com/Gary23333/agent-meter/releases/tag/v0.13.6) 把近 7 天和近 30 天统一到北京时间的自然日。Windows 的扫描小计、最终统计和逐日趋势沿用这一口径。配对测试用两台模拟设备在本地同步服务完成密钥交接，对照等待阶段和完成阶段显示的安全码。
+
+Windows 便携包在隔离目录连续刷新，覆盖目录缺失、空目录、日志没有用量、可读与损坏日志并存、全部不可读、恢复可读，以及归档副本去重。首屏继续显示已读部分。默认 Codex 目录缺失、其他工具已有用量时，目录提示放在本机账本列表末尾。
+
+![用量页显示虚构日志的读取结果](assets/alpha54-read-notice.png)
+
+另用发布包在同一台 Windows 电脑完成首次完整扫描和重启复读，两次均核对了扫描小计、最终统计与逐日记录之和。正式托盘在 100% 桌面点击「复制目录」，核实系统剪贴板内容与采集目录一致；四档缩放均通过了导航、开合和用量布局复测。[100%](https://github.com/FoxBai/agent-meter-windows/actions/runs/46700220649) · [125%](https://github.com/FoxBai/agent-meter-windows/actions/runs/46700220259) · [150%](https://github.com/FoxBai/agent-meter-windows/actions/runs/46700220374) · [175%](https://github.com/FoxBai/agent-meter-windows/actions/runs/46700220600)
+
+[Alpha 54 发布包与校验文件](https://github.com/FoxBai/agent-meter-windows/releases/tag/windows-v0.1.0-alpha.54) · [Windows 构建和窗口实拍](https://github.com/FoxBai/agent-meter-windows/actions/runs/46699165971)
 
 ## Alpha 53 更快读取近期活动
 

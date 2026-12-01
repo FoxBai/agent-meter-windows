@@ -26,7 +26,7 @@ The panel previews use fictional data on an isolated Windows runner. The default
 - **Volcengine Coding Plan quota** — opt in with a user-supplied AccessKey pair stored in Windows Credential Manager; it signs only the quota request and has synthetic tests only.
 - **ZCode Coding Plan quota** — opt in with an API key stored in Windows Credential Manager. Account quota, MCP allowance and local ZCode tokens remain separate; tested with synthetic data only.
 - **Optional login startup** — register a per-user startup entry from the tray menu; the panel stays hidden on launch. Windows startup settings can still disable it.
-- **Usage periods** — switch today, 7 days, 30 days or all time; Token totals and available API-equivalent estimates follow the selection. The period choice is stored locally.
+- **Usage periods** — switch today, 7 days, 30 days or all time; The 7-day and 30-day periods include today in Beijing time and the preceding 6 or 29 calendar days. Token totals and available API-equivalent estimates follow the selection. The period choice is stored locally.
 - **Local usage export** — export available per-source Token summaries for four periods as JSON or CSV. Missing values remain null or blank; credentials, sessions and paths are excluded. Local credits and cost estimates are not included.
 - **Tray remaining percentage** — choose a provider, the lowest valid window, or the brand icon. Unknown, expired and disabled readings are excluded; a tooltip identifies the source and period. Selection adds no account queries.
 - **Unified account details** — balances, wallets, supported plan names and Codex reset-credit expiry tiles appear within the relevant account card. Expired details do not rewrite provider-reported totals.

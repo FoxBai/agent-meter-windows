@@ -8,7 +8,7 @@
 [![下载预览版](https://img.shields.io/github/v/release/FoxBai/agent-meter-windows?include_prereleases&label=Windows%20预览版)](https://github.com/FoxBai/agent-meter-windows/releases)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[下载 Alpha 53 · Windows x64](https://github.com/FoxBai/agent-meter-windows/releases/tag/windows-v0.1.0-alpha.53) · [快速使用](windows/QUICK_START.md) · [数据来源](windows/OVERVIEW.md#支持的数据来源) · [更新记录](windows/CHANGELOG.md) · [English](windows/OVERVIEW.en.md)
+[下载 Alpha 54 · Windows x64](https://github.com/FoxBai/agent-meter-windows/releases/tag/windows-v0.1.0-alpha.54) · [快速使用](windows/QUICK_START.md) · [数据来源](windows/OVERVIEW.md#支持的数据来源) · [更新记录](windows/CHANGELOG.md) · [English](windows/OVERVIEW.en.md)
 
 </div>
 
@@ -24,7 +24,7 @@
 2. 解压整个文件夹，运行 `AgentMeter.Windows.exe`。便携包自带运行环境；使用 3D 桌宠或应用内网页登录另需 WebView2 Runtime。
 3. 在右下角通知区域点击 Agent Meter 图标。找不到时展开隐藏图标。按 Esc 收起，右键图标可选择账户来源和刷新间隔。
 
-## 大账本也能先看近期用量
+## 查看近期用量与日志读取情况
 
 面板优先读取最近更新的 Codex 会话。「账户」和「用量」页先显示今日、近 7 天已读出的 Token 以及日志读取进度。长会话按每次请求的时间归账。完整扫描结束后，窗口自动换成所有可用来源的汇总，并开放导出。首次有数字的时间取决于最近日志的大小。
 
@@ -32,7 +32,11 @@
 
 Alpha 53 也加快了近期活动的读取。索引已建好后，在同一台 Windows 电脑上用两个便携包交替复测三组，从启动采集进程到返回完整本机统计的中位耗时由 9.29 秒降至 **3.98 秒**。首次建立索引仍需读取压缩日志。[测试条件与各轮耗时](windows/PORT_PLAN.md#alpha-53-更快读取近期活动)
 
-<img src="windows/assets/alpha51-recent-usage.png" width="440" alt="演示面板中已读 2 份日志，今日与近 7 天的部分用量并排显示">
+如果近期用量少于预期，打开「用量」查看读取情况。日志不完整时，面板会列出已读和未读份数。「复制目录」可以帮你找到程序实际读取的位置。所选周期没有消耗时，面板会给出最近有记录的日期。
+
+<p align="center"><img src="windows/assets/alpha51-recent-usage.png" width="330" alt="扫描中的托盘面板，先显示已读日志的今日和近 7 天用量"> <img src="windows/assets/alpha54-read-notice.png" width="330" alt="演示托盘中 18 份日志已读，2 份未读，仍显示可用的 Token 总量和复制目录按钮"></p>
+
+两幅实拍均来自隔离 Windows 桌面，使用虚构用量。
 
 ## 还能做什么
 
