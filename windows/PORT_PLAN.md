@@ -10,6 +10,25 @@
 
 下一次面向用户的发版优先交付能在托盘里看到的修复，附复现条件、前后画面和验证范围。验证阶段使用 [中文问题反馈](https://github.com/FoxBai/agent-meter-windows/issues/new/choose) 收集版本、屏幕缩放、触发步骤。稳定版仍需覆盖实体设备上的常用操作。
 
+## Alpha 53 更快读取近期活动
+
+「应用」页统计近 24 小时的活动。历史库里的 Codex 生图记录会先按调用时间筛选，再取状态。进程内缓存也会检查 SQLite 正在使用的写入日志，已提交的新事件能在下一次刷新时出现。完整本机统计和单独刷新活动都使用这条读取路径。
+
+在同一台 Windows x64 电脑上，先用 Alpha 52 建好临时索引，再从两个公开便携包各启动三个独立采集进程。每组交换或轮换启动顺序，六次都读完相同数量的日志，每次的最后一条小计均与该次最终的今日和近 7 天用量吻合。
+
+| 完整本机统计 | Alpha 52 | Alpha 53 |
+| --- | ---: | ---: |
+| 1 | 10.49 秒 | 4.01 秒 |
+| 2 | 9.06 秒 | 3.95 秒 |
+| 3 | 9.29 秒 | 3.98 秒 |
+| **中位数** | **9.29 秒** | **3.98 秒** |
+
+两版收到第一条近期小计的中位耗时都是 0.74 秒。计时区间从启动采集进程到收到统计结果，包含各本机来源、活动和报告汇总，账户网络查询与面板绘制另行执行。文件系统缓存随正常使用保留。Alpha 52 的上轮单次读数和本轮三组中位数分别记录。[复测命令](CONTRIBUTING.md#复测重启后的本机刷新耗时)
+
+在同一份只读数据库快照上逐条比对过新旧查询的近期记录、状态和重复次数。模拟账本覆盖最近窗口的毫秒边界、旧记录损坏以及写入日志中新提交的调用。公开 ZIP 也从真实 Explorer 通知区域复测了四档缩放下的开合、导航和用量卡片，100% 桌面验证了正式菜单的索引开关。[100%](https://github.com/FoxBai/agent-meter-windows/actions/runs/46674295468) · [125%](https://github.com/FoxBai/agent-meter-windows/actions/runs/46674296553) · [150%](https://github.com/FoxBai/agent-meter-windows/actions/runs/46674295950) · [175%](https://github.com/FoxBai/agent-meter-windows/actions/runs/46674295595)
+
+[Windows 构建和测试](https://github.com/FoxBai/agent-meter-windows/actions/runs/46672921407) · [Alpha 53 下载与校验值](https://github.com/FoxBai/agent-meter-windows/releases/tag/windows-v0.1.0-alpha.53)
+
 ## Alpha 52 重启后复用压缩日志
 
 在 Windows x64 上解压随版本发布的便携包，使用同一份本机账本、单独的临时设置目录和空索引。向两个先后启动的独立采集进程各发送一次本机刷新。扫描覆盖上千份日志，压缩日志总量超过 20 GiB，两次都读完全部可读取的会话。临时索引在复测后清理。
