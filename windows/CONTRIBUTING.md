@@ -19,3 +19,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File windows\build.ps1
 测试应使用模拟数据和临时目录。请保持账户额度与本机历史的统计边界，不把缺失或不支持的值当作零；不要提交凭据、对话、真实账户快照或私人运行数据。提交前运行 `git diff --check`。
 
 原 macOS 项目等上游部分的贡献说明保留在 [docs/UPSTREAM-CONTRIBUTING.md](docs/UPSTREAM-CONTRIBUTING.md)；涉及上游的改动可与 [Gary23333/agent-meter](https://github.com/Gary23333/agent-meter) 协调。本仓库是独立移植版。
+
+## 复测重启后的本机刷新耗时
+
+准备两个解压好的 x64 便携包（Alpha 52 或更新），在有 Codex 历史记录的 Windows 上运行以下命令。两个参数分别指向各自包含 `backend` 的文件夹。
+
+```powershell
+py -3.10 windows/qa/compare_history.py C:\bench\baseline\AgentMeter C:\bench\candidate\AgentMeter
+```
+
+脚本先用基准版建立临时索引，再交替运行三组。每次启动独立采集进程，记录第一条近期小计和完整本机统计返回的时间，并核对本次最终小计。输出只包含耗时和文件数，临时索引在脚本结束时清理。测试期间新产生的请求可能改变各轮的用量，报告结果时请注明文件数是否变化。
