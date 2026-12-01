@@ -8,7 +8,7 @@
 [![下载预览版](https://img.shields.io/github/v/release/FoxBai/agent-meter-windows?include_prereleases&label=Windows%20预览版)](https://github.com/FoxBai/agent-meter-windows/releases)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[下载 Windows x64 便携包](https://github.com/FoxBai/agent-meter-windows/releases) · [快速使用](windows/QUICK_START.md) · [数据来源](windows/OVERVIEW.md#支持的数据来源) · [更新记录](windows/CHANGELOG.md) · [English](windows/OVERVIEW.en.md)
+[下载 Alpha 51 · Windows x64](https://github.com/FoxBai/agent-meter-windows/releases/tag/windows-v0.1.0-alpha.51) · [快速使用](windows/QUICK_START.md) · [数据来源](windows/OVERVIEW.md#支持的数据来源) · [更新记录](windows/CHANGELOG.md) · [English](windows/OVERVIEW.en.md)
 
 </div>
 
@@ -27,6 +27,8 @@
 ## 大账本也能先看近期用量
 
 Alpha 51 优先读取最近更新的 Codex 会话。「账户」和「用量」页先显示今日、近 7 天已读出的 Token 以及日志读取进度。长会话按每次请求的时间归账。完整扫描结束后，窗口自动换成所有可用来源的汇总，并开放导出。首次有数字的时间取决于最近日志的大小。
+
+<img src="windows/assets/alpha51-recent-usage.png" width="440" alt="演示面板中已读 2 份日志，今日与近 7 天的部分用量并排显示">
 
 ## 还能做什么
 

@@ -10,6 +10,16 @@
 
 下一次面向用户的发版优先交付能在托盘里看到的修复，附复现条件、前后画面和验证范围。验证阶段使用 [中文问题反馈](https://github.com/FoxBai/agent-meter-windows/issues/new/choose) 收集版本、屏幕缩放、触发步骤。稳定版仍需覆盖实体设备上的常用操作。
 
+## Alpha 51 先看近期用量
+
+Windows 版接入上游 `cfe9e5b` 后，采集器会优先扫描最近更新的 Codex 会话。每份日志仍沿用原有去重规则，按每次请求的时间分别计入今日和近 7 天。托盘在读取第一份后就能显示小计，再按扫描进度更新，完整读取所有来源后才使用正式统计进行预算计算和导出。
+
+![隔离桌面上的用量扫描画面，使用虚构数字](assets/alpha51-recent-usage.png)
+
+验收覆盖跨日、未来时间戳、重复归档、扫描中切页，以及从小计切换为完整账本。本机另用解压出的便携包完整扫描一次，核对最后一次小计与正式结果的今日及近 7 天 Token 一致。该版本对应提交 `ff8308b`，压缩包 SHA-256 为 `46b12361f048983715aa2a97110e67525570137e18fb70ec5aae01ea4e2a972e`。[Windows 构建和界面检查](https://github.com/FoxBai/agent-meter-windows/actions/runs/46646780886) · [发布包](https://github.com/FoxBai/agent-meter-windows/releases/tag/windows-v0.1.0-alpha.51)
+
+公开 ZIP 在四个独立 Windows 桌面上分别通过托盘测试，覆盖鼠标与键盘选择账户、连续切页、刷新、Esc 收起和重新打开。150% 的桌面还在运行期间切换到 125% 并重新打开面板。[100%](https://github.com/FoxBai/agent-meter-windows/actions/runs/46648174012) · [125%](https://github.com/FoxBai/agent-meter-windows/actions/runs/46648173976) · [150%](https://github.com/FoxBai/agent-meter-windows/actions/runs/46648173915) · [175%](https://github.com/FoxBai/agent-meter-windows/actions/runs/46648173988)
+
 ## Alpha 49 在托盘中定位账户
 
 Alpha 48 翻到第二组额度环后，正文还在 Codex；想看某个 MiniMax 账户，需要继续向下找。Alpha 49 把每个额度环连到自己的账户卡。下面左图是从任务栏打开后点击 Kimi 的画面，右图是第二组里点「演示3」后的窄面板。两处均为虚构账户。
