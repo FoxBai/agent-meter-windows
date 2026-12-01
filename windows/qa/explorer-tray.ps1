@@ -83,14 +83,16 @@ function Find-ShellControl([string]$kind,[string[]]$classes=@('Shell_TrayWnd','N
         }
     }
 }
-function Click-Control($element, [int]$hold=45) {
+function Click-Control($element, [int]$hold=45, [switch]$Right) {
     $r = $element.Current.BoundingRectangle
     if ($r.IsEmpty -or $r.Width -le 0) { throw '待点击控件没有有效边界' }
     if (-not [TrayDesktop]::SetCursorPos([int]($r.X+$r.Width/2),[int]($r.Y+$r.Height/2))) { throw '无法设置隔离桌面鼠标位置' }
-    [TrayDesktop]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
-    try { Start-Sleep -Milliseconds $hold } finally { [TrayDesktop]::mouse_event(4,0,0,0,[UIntPtr]::Zero) }
+    $down = if ($Right) { 8 } else { 2 }
+    $up = if ($Right) { 16 } else { 4 }
+    [TrayDesktop]::mouse_event($down,0,0,0,[UIntPtr]::Zero)
+    try { Start-Sleep -Milliseconds $hold } finally { [TrayDesktop]::mouse_event($up,0,0,0,[UIntPtr]::Zero) }
 }
-function Click-Tray([int]$hold=45) {
+function Click-Tray([int]$hold=45, [switch]$Right) {
     $icon = Find-ShellControl 'icon'
     if (-not $icon) {
         $chevron = Find-ShellControl 'overflow'
@@ -103,7 +105,31 @@ function Click-Tray([int]$hold=45) {
         } while (-not $icon -and [DateTime]::UtcNow -lt $deadline)
     }
     if (-not $icon) { throw '展开隐藏图标后仍未找到演示托盘图标' }
-    Click-Control $icon $hold
+    Click-Control $icon $hold -Right:$Right
+}
+function Invoke-TrayMenu($target,[string]$name) {
+    Click-Tray -Right
+    $menuItem = [Windows.Automation.AndCondition]::new(
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$target.Id),
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$name))
+    $until = [DateTime]::UtcNow.AddSeconds(5)
+    do {
+        Start-Sleep -Milliseconds 100
+        $element = $root.FindFirst($desc,$menuItem)
+    } while (-not $element -and [DateTime]::UtcNow -lt $until)
+    if (-not $element) { throw "未找到托盘菜单项「$name」" }
+    $element.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+function Wait-IndexFiles([string]$directory,[bool]$enabled) {
+    $until = [DateTime]::UtcNow.AddSeconds(20)
+    do {
+        $marker = Test-Path -LiteralPath (Join-Path $directory 'codex-archive-index.enabled')
+        $index = Get-Item -LiteralPath (Join-Path $directory 'codex-archive-index-v1.sqlite3') -ErrorAction SilentlyContinue
+        if ($enabled -and $marker -and $index -and $index.Length -gt 0) { return }
+        if (-not $enabled -and -not $marker -and -not $index) { return }
+        Start-Sleep -Milliseconds 180
+    } while ([DateTime]::UtcNow -lt $until)
+    throw "菜单操作后本机索引状态未变为 $enabled"
 }
 function Pin-TestIcon {
     if (Find-ShellControl 'icon' @('Shell_TrayWnd')) { return }
@@ -441,6 +467,28 @@ try {
         $null = Save-Navigation $panel 'navigation-after-scale'
         $null = Save-Region $bounds 'usage-after-scale'
         Test-UsageLayout $panel $report.afterScale $true 'usage-after-scale'
+    }
+    $backend = Join-Path (Split-Path -Parent $Executable) 'backend/AgentMeterBackend.exe'
+    if ($Scale -eq 'current' -and [version]$version.FileVersion -ge [version]'0.1.0.52' -and (Test-Path -LiteralPath $backend)) {
+        Invoke-TrayMenu $app '退出'
+        if (-not $app.WaitForExit(5000)) { throw '演示实例未退出' }
+        # 正式入口使用本次构建机独有的空白 Codex 目录，预先关闭账户查询。
+        $pref = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'AgentMeter'
+        if (Test-Path -LiteralPath (Join-Path $pref 'preferences.json')) { throw '隔离用户已有账户设置' }
+        $null = New-Item -Path $pref -ItemType Directory -Force
+        [IO.File]::WriteAllText((Join-Path $pref 'preferences.json'),'{"codex":false,"kimi":false,"claude":false}')
+        $env:CODEX_HOME = Join-Path $env:RUNNER_TEMP 'tray-test-codex'
+        $null = New-Item -ItemType Directory -Path (Join-Path $env:CODEX_HOME 'sessions') -Force
+        Wait-IndexFiles $pref $false
+        foreach ($enable in @($true,$false)) {
+            $app = Start-Process -FilePath $Executable -ArgumentList '--background' -PassThru
+            Start-Sleep -Seconds 2
+            Invoke-TrayMenu $app '加速 Codex 历史扫描'
+            Wait-IndexFiles $pref $enable
+            Invoke-TrayMenu $app '退出'
+            if (-not $app.WaitForExit(5000)) { throw '正式实例未退出' }
+        }
+        Record '正式托盘菜单可开启索引，重启后从同一菜单关闭并清理'
     }
     $report.result = 'passed'
 } catch {
