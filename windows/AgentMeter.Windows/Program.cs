@@ -1386,7 +1386,8 @@ internal sealed partial class MeterWindow : Form
                     (accountInput is null ? "" : " --account-input");
                 var accountTask = RunCollector(arguments, accountCancellation.Token, accountInput);
                 accountInput = null;
-                var historyTask = historyWorker.RefreshAsync(shutdown.Token);
+                recentCodex = null;
+                var historyTask = historyWorker.RefreshAsync(shutdown.Token, ShowRecentCodex);
                 var forecastTask = forecastEnabled ? RunCollector("--forecast-only", accountCancellation.Token) : null;
                 var workbuddyTask = preferences.WorkBuddy ? WorkBuddyAccountAsync(accountCancellation.Token) : null;
                 var mimoTask = preferences.MiMo ? MiMoAccountAsync(accountCancellation.Token) : null;
@@ -1678,7 +1679,10 @@ internal sealed partial class MeterWindow : Form
         }
         content.SuspendLayout();
         forecastClocks.Clear(); quotaResetLabels.Clear(); accountClockUpdates.Clear();
+        scanLabels = null;
         while (content.Controls.Count > 0) content.Controls[0].Dispose();
+        bool scanningHistory = GetString(GetValue(GetValue(root, "history"), "历史统计"), "status", "") == "loading";
+        if (scanningHistory && view is View.Accounts or View.Usage) AddHistoryScanCard();
         if (view == View.Accounts)
         {
         // 托盘面板直接进入账户卡片，避免重复标题占据首屏。
@@ -1771,7 +1775,7 @@ internal sealed partial class MeterWindow : Form
             gauges.Controls.OfType<QuotaGauge>().FirstOrDefault(gauge => gauge.Visible && gauge.Name == focusedGaugeName)?.Focus();
         }
         else if (view == View.Applications) AddApplications(root);
-        else if (view == View.Usage)
+        else if (view == View.Usage && !scanningHistory)
         {
         AddUsagePeriodSelector();
         AddBudgetProgress(GetValue(root, "budget"));
@@ -1825,7 +1829,7 @@ internal sealed partial class MeterWindow : Form
         else if (view == View.Report) AddCalendarReport(GetValue(root, "calendar_report"));
         else if (view == View.Forecast) AddForecast(GetValue(root, "forecast"));
         else if (view == View.Pet) AddPetPage(root);
-        else AddCollection(GetValue(root, "local_medals"), GetValue(root, "quota_cards"));
+        else if (view == View.Collection) AddCollection(GetValue(root, "local_medals"), GetValue(root, "quota_cards"));
         content.ResumeLayout(); ResizeCards();
         if (view == View.Accounts)
         {
@@ -2676,7 +2680,7 @@ internal sealed class DailyChart : Control
 internal sealed class HistoryWorker : IDisposable
 {
     Process? process;
-    public async Task<string> RefreshAsync(CancellationToken shutdown)
+    public async Task<string> RefreshAsync(CancellationToken shutdown, Action<JsonElement> reportProgress)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(shutdown);
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
@@ -2699,13 +2703,16 @@ internal sealed class HistoryWorker : IDisposable
                 if (!process.Start()) throw new InvalidOperationException("backend_start_failed");
                 _ = process.StandardError.ReadToEndAsync();
             }
-            await process.StandardInput.WriteLineAsync("{\"command\":\"refresh\"}".AsMemory(), timeout.Token);
+            await process.StandardInput.WriteLineAsync("{\"command\":\"refresh\",\"progress\":true}".AsMemory(), timeout.Token);
             await process.StandardInput.FlushAsync(timeout.Token);
-            string? response = await process.StandardOutput.ReadLineAsync(timeout.Token);
-            if (response is null) throw new IOException("worker_disconnected");
-            using var doc = JsonDocument.Parse(response);
-            if (doc.RootElement.TryGetProperty("error", out _)) throw new IOException("worker_failed");
-            return response;
+            while (await process.StandardOutput.ReadLineAsync(timeout.Token) is { } response)
+            {
+                using var doc = JsonDocument.Parse(response);
+                if (doc.RootElement.TryGetProperty("error", out _)) throw new IOException("worker_failed");
+                if (!doc.RootElement.TryGetProperty("recent_codex", out var progress)) return response;
+                reportProgress(progress);
+            }
+            throw new IOException("worker_disconnected");
         }
         catch
         {

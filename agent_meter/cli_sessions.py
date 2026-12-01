@@ -334,7 +334,7 @@ def _rollout_priority(path):
         return (False, 0, str(path))
 
 
-def load_codex(*roots, zstd_binary=None, diagnostics=None):
+def load_codex(*roots, zstd_binary=None, diagnostics=None, on_rollout=None):
     records = []
     present = [Path(root) for root in roots if root and Path(root).is_dir()]
     if not present:
@@ -349,7 +349,11 @@ def load_codex(*roots, zstd_binary=None, diagnostics=None):
     seen = set()
     skipped = 0
     reason = None
-    for copies in paths.values():
+    groups = paths.values()
+    if on_rollout is not None:
+        # 修改时间只决定扫描顺序。跨日会话仍按每条用量记录的时间归账。
+        groups = sorted(groups, key=lambda copies: max(_rollout_priority(p)[1] for p in copies), reverse=True)
+    for copies in groups:
         for path in sorted(copies, key=_rollout_priority, reverse=True):
             try:
                 route = _zstd_route(zstd_binary) if is_compressed(path) else None
@@ -358,7 +362,7 @@ def load_codex(*roots, zstd_binary=None, diagnostics=None):
                 def pack_rollout(p):
                     return json.dumps(_parse_codex_file(p, route, zstd_binary), separators=(",", ":")).encode()
                 packed = _cache.read(path, pack_rollout, "codex_rollout")
-                rows = (tuple(row) for row in json.loads(packed))
+                rows = json.loads(packed)
             except SourceError as exc:
                 reason = exc.code
                 continue
@@ -366,7 +370,9 @@ def load_codex(*roots, zstd_binary=None, diagnostics=None):
                 reason = "codex_rollout_unreadable"
                 continue
             seen.add(str(path))
-            records.extend(rows)
+            records.extend(map(tuple, rows))
+            if on_rollout is not None:
+                on_rollout(rows, len(seen), len(paths))
             break
         else:
             skipped += 1
@@ -502,9 +508,9 @@ def claude_tokens_metric(root, now, zone=ZoneInfo("Asia/Shanghai"), desktop_root
 
 
 def codex_tokens_metric(sessions_dir, archives_dir, now, zone=ZoneInfo("Asia/Shanghai"),
-                        zstd_binary=None):
+                        zstd_binary=None, on_rollout=None):
     diagnostics = {}
-    records = load_codex(sessions_dir, archives_dir, zstd_binary=zstd_binary, diagnostics=diagnostics)
+    records = load_codex(sessions_dir, archives_dir, zstd_binary=zstd_binary, diagnostics=diagnostics, on_rollout=on_rollout)
     value = _metric_value(records, now, zone, "codex", "codex_cli_local_rollouts",
                           "cumulative_total_diff_per_session")
     value["scan"] = diagnostics

@@ -10,22 +10,22 @@
 [![Windows 构建](https://github.com/FoxBai/agent-meter-windows/actions/workflows/windows-port.yml/badge.svg)](https://github.com/FoxBai/agent-meter-windows/actions/workflows/windows-port.yml)
 [![许可证：MIT](https://img.shields.io/badge/License-MIT-blue.svg)](../LICENSE)
 
-[下载](https://github.com/FoxBai/agent-meter-windows/releases/tag/windows-v0.1.0-alpha.49) · [快速使用](QUICK_START.md) · [更新记录](CHANGELOG.md) · [移植进度](PORT_PLAN.md) · [English](OVERVIEW.en.md)
+[下载](https://github.com/FoxBai/agent-meter-windows/releases) · [快速使用](QUICK_START.md) · [更新记录](CHANGELOG.md) · [移植进度](PORT_PLAN.md) · [English](OVERVIEW.en.md)
 
 </div>
 
-基于 [Gary23333/agent-meter](https://github.com/Gary23333/agent-meter) 的独立 Windows 移植版。当前为 **Alpha 45**：已有可运行的便携包，功能、材质和动效仍在向 macOS 原版靠拢。
+基于 [Gary23333/agent-meter](https://github.com/Gary23333/agent-meter) 的独立 Windows 移植版。当前为 **Alpha 51**：已有可运行的便携包，功能、材质和动效仍在向 macOS 原版靠拢。
 
 <p align="center">
-  <img src="windows/assets/screenshot.png" width="400" alt="深色托盘弹层，虚构演示数据">
-  <img src="windows/assets/screenshot-light.png" width="400" alt="浅色托盘弹层，虚构演示数据">
+  <img src="assets/screenshot.png" width="400" alt="深色托盘弹层，虚构演示数据">
+  <img src="assets/screenshot-light.png" width="400" alt="浅色托盘弹层，虚构演示数据">
 </p>
 
 截图由真实 Windows 界面在隔离构建机中使用**虚构数据**生成；系统圆角、阴影和任务栏效果不包含在截图中。
 
 ## 三步开始
 
-1. 从 [Alpha 49 发布页](https://github.com/FoxBai/agent-meter-windows/releases/tag/windows-v0.1.0-alpha.49) 下载 `AgentMeter-Windows-x64.zip`。更新时请先从旧版托盘菜单选择「退出」。
+1. 从 [Windows 发布页](https://github.com/FoxBai/agent-meter-windows/releases) 下载 `AgentMeter-Windows-x64.zip`。更新时请先从旧版托盘菜单选择「退出」。
 2. 解压并保留完整文件夹，运行 `AgentMeter.Windows.exe`。便携包已包含运行环境；3D 桌宠以及 WorkBuddy、小米 MiMo、Qoder 和 TRAE 登录另需 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
 3. 点击通知区域的图标查看用量；找不到时展开隐藏图标。右键或顶部三个圆点可切换账户、托盘余量和界面风格。
 
@@ -35,7 +35,7 @@
 
 - **真正的托盘弹层**：默认约 440 × 680，无系统标题栏，不占任务栏窗口按钮。点击外部或按 Esc 收起，图钉可临时固定；普通窗口模式也保留。
 - **托盘直接看余量**：图标显示剩余百分比，可选固定来源或自动最低余量。悬停查看来源与周期；过期、关闭和未知数据不冒充零。切换显示来源不会开启账户查询。
-- **账户信息集中展示**：双周期额度环、倒计时、套餐、钱包、积分和 Codex 重置卡明细放在对应账户卡片里；Qoder 本机积分单独标注为消耗，不当作账户余额。重置卡按到期时间排序，支持展开；服务报告的总数不会由程序擅自扣减。
+- **账户信息集中展示**：双周期额度环、倒计时、套餐、钱包、积分和 Codex 重置卡明细放在对应账户卡片里。重置卡按到期时间排序，支持展开；服务报告的总数不会由程序擅自扣减。
 - **可选登录启动**：在托盘菜单登记当前用户的登录启动项，启动时面板保持收起；默认关闭。系统的启动应用开关仍可能阻止程序启动。
 - **七种界面风格**：极简、原生、瓷白、极光、钛影、霓虹、棱镜。导航、卡片、菜单与分享图使用一致配色。
 
@@ -64,11 +64,11 @@
 ![预算进度示例，虚构演示数据](assets/budget-preview.png)
 
 <p align="center">
-  <img src="windows/assets/pets/gauge.png" width="110" alt="量量">
-  <img src="windows/assets/pets/cat.png" width="110" alt="缓存猫">
-  <img src="windows/assets/pets/bot.png" width="110" alt="码码">
-  <img src="windows/assets/pets/tibo.png" width="110" alt="Tibo">
-  <img src="windows/assets/pets/blob.png" width="110" alt="团团">
+  <img src="assets/pets/gauge.png" width="110" alt="量量">
+  <img src="assets/pets/cat.png" width="110" alt="缓存猫">
+  <img src="assets/pets/bot.png" width="110" alt="码码">
+  <img src="assets/pets/tibo.png" width="110" alt="Tibo">
+  <img src="assets/pets/blob.png" width="110" alt="团团">
 </p>
 
 五套 3D 形象使用原版离线渲染资源，上图由隔离构建机生成；额度未知时圆环保持未知。3D 形象对单击、拖起、放下和右键刷新提供动作反馈，也可主动开启视线跟随光标。桌宠和视线跟随均默认关闭，更多互动仍在移植。
@@ -92,7 +92,6 @@
 ![按应用对比本机账本，虚构演示数据](assets/usage-sources-preview.png)
 ![按周期查看模型排行，虚构演示数据](assets/model-ranking-preview.png)
 ![账户本机用量与趋势，虚构演示数据](assets/account-local-preview.png)
-![Qoder 本机积分卡片，虚构演示数据](assets/qoder-local-preview.png)
 ![Qoder 中国区账户额度，虚构演示数据](assets/qoder-account-preview.png)
 ![TRAE 中国区账户额度，虚构演示数据](assets/trae-account-preview.png)
 
@@ -132,7 +131,7 @@
 | MiniMax Code | 最多 5 个独立账户或环境变量密钥，主动开启（模拟验证） | 本机用量数据库 |
 | 小米 MiMo 平台 | 实验性独立网页登录与余额／Token Plan，默认关闭（模拟验证） | 不直接提供本机历史 |
 | MiMo Code、DevECo | 暂不支持 | 本机用量数据库 |
-| Qoder CN | 实验性独立网页登录与账户额度，默认关闭（模拟验证） | 本机积分消耗，不是 Token 或账户余额 |
+| Qoder CN | 实验性独立网页登录与账户额度，默认关闭（模拟验证） | 客户端已停止记录单次积分消耗 |
 | TRAE CN | 实验性独立网页登录与账户额度，默认关闭（模拟验证） | 暂不支持 |
 
 Codex 账户和部分本机账本已有真实数据核对；其他新增账户接入目前以模拟测试为主。OpenCode 压缩记录和无法识别的数据会标记为不完整；Windows 版尚未完成所有上游数据源、账户隔离、桌宠互动和动效。逐项证据与待验收内容见[移植计划](PORT_PLAN.md)。

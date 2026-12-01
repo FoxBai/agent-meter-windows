@@ -16,7 +16,7 @@ from agent_meter.cli_sessions import claude_tokens_metric, codex_tokens_metric, 
 from agent_meter.activity import collect_activity
 from agent_meter.claude_code import collect_claude
 from agent_meter.codex import normalize_limits
-from agent_meter.model import DISPLAY_ZONE, SourceError, metric
+from agent_meter.model import DISPLAY_ZONE, SourceError, metric, period_bounds
 from agent_meter.transport import CodexRPC, get_json
 from agent_meter.workbuddy_tokens import collect_workbuddy_tokens
 from agent_meter.report_periods import comparable_span
@@ -242,7 +242,7 @@ def account_sources(home, now, disabled_accounts=frozenset(), enable_minimax=Fal
         return result("codex"), {"Kimi Code": result("kimi"), "Claude Code": result("claude"), "MiniMax Code": minimax}
 
 
-def histories(home, now):
+def histories(home, now, progress=None):
     codex = Path(os.environ.get("CODEX_HOME") or home / ".codex")
     claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
     kimi_root = Path(os.environ.get("KIMI_CODE_HOME") or home / ".kimi-code")
@@ -256,7 +256,8 @@ def histories(home, now):
             raise SourceError("opencode_memory_database")
         return collect_opencode_tokens(opencode_path, now)["metrics"]["tokens"]
     return {
-        "Codex": lambda: codex_tokens_metric(codex / "sessions", codex / "archived_sessions", now),
+        "Codex": lambda: codex_tokens_metric(codex / "sessions", codex / "archived_sessions", now,
+                                            on_rollout=recent_usage_progress(now, progress) if progress else None),
         "Claude Code": lambda: claude_tokens_metric(claude / "projects", now),
         "Gemini CLI": lambda: collect_gemini_sessions(home / ".gemini", now)["metrics"]["tokens"],
         "WorkBuddy": lambda: collect_workbuddy_tokens(home / ".workbuddy" / "projects", now),
@@ -358,14 +359,14 @@ def forecast_only(directory):
                                                  fetchers=default_fetchers(with_history=True)))
 
 
-def collect(local_only=False, home=None, account_only=False, disabled_accounts=frozenset(), enable_minimax=False, saved_accounts=None):
+def collect(local_only=False, home=None, account_only=False, disabled_accounts=frozenset(), enable_minimax=False, saved_accounts=None, progress=None):
     now = time.time()
     home = Path(home) if home else Path.home()
     if account_only:
         codex, other_accounts = account_sources(home, now, disabled_accounts, enable_minimax, saved_accounts)
         return {"version": 1, "observed_at": int(now),
                 "account": codex, "other_accounts": other_accounts, "history": {}}
-    jobs = histories(home, now)
+    jobs = histories(home, now, progress)
     with ThreadPoolExecutor(max_workers=4) as executor:
         futures = {name: executor.submit(guarded, fn) for name, fn in jobs.items()}
         codex_root = Path(os.environ.get("CODEX_HOME") or home / ".codex")
@@ -869,6 +870,28 @@ def compact_history(result, price_table=_DEFAULT_PRICE_TABLE):
     return compact
 
 
+def recent_usage_progress(now, emit):
+    """仅把已成功读取的 Codex 会话计入临时小计，不影响完整账本、预算或同步。"""
+    today_start, _ = period_bounds(now, "today")
+    week_start, _ = period_bounds(now, "7d")
+    today = week = 0
+    next_update = 0
+
+    def on_rollout(rows, files_read, files_total):
+        nonlocal today, week, next_update
+        for row in rows:
+            if week_start <= row[0] <= now:
+                tokens = sum(row[2:])
+                week += tokens
+                if row[0] >= today_start:
+                    today += tokens
+        tick = time.monotonic()
+        if tick >= next_update or files_read == files_total:
+            emit({"recent_codex": {"today": today, "week": week, "read": files_read, "total": files_total}})
+            next_update = tick + 1
+    return on_rollout
+
+
 def history_worker(home=None, prices_dir=None):
     """在刷新之间保留内存缓存；源文件变化时失效，不落盘会话或凭据。"""
     records_cache.max_bytes = 128 * 1024 * 1024
@@ -879,9 +902,13 @@ def history_worker(home=None, prices_dir=None):
             continue
         try:
             request = json.loads(line.lstrip("\ufeff"))
-            if request != {"command": "refresh"}:
+            streaming = request == {"command": "refresh", "progress": True}
+            if not streaming and request != {"command": "refresh"}:
                 raise ValueError("invalid request")
-            result = compact_history(collect(local_only=True, home=home), load_price_table(prices_dir))
+            def emit(frame):
+                print(json.dumps(frame, separators=(",", ":")), flush=True)
+            snapshot = collect(local_only=True, home=home, progress=emit if streaming else None)
+            result = compact_history(snapshot, load_price_table(prices_dir))
             try:
                 result["budget"] = budget_from_compact(result, prices_dir) if prices_dir else {"status": "disabled"}
             except (OSError, ValueError, TypeError, KeyError, OverflowError, InvalidOperation):

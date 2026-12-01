@@ -171,7 +171,21 @@ internal sealed partial class MeterWindow
         using var loadingPicture = new Bitmap(ClientSize.Width, ClientSize.Height, PixelFormat.Format32bppArgb);
         using (var graphics = Graphics.FromImage(loadingPicture)) graphics.CopyFromScreen(PointToScreen(Point.Empty), Point.Empty, ClientSize);
         loadingPicture.Save(Path.Combine(output, "accounts-loading.png"), ImageFormat.Png);
+        loading["history"] = System.Text.Json.Nodes.JsonNode.Parse("""{"历史统计":{"status":"loading"}}""");
+        using (var pending = System.Text.Json.JsonDocument.Parse(loading.ToJsonString())) Render(pending.RootElement);
+        using (var sample = System.Text.Json.JsonDocument.Parse("""{"today":12345,"week":678901,"read":2,"total":500}"""))
+            ShowRecentCodex(sample.RootElement);
+        if (scanLabels?.Value.Text != "今日 12.35K Token") throw new InvalidOperationException("账户页没有显示扫描小计");
         SetView(View.Usage);
+        if (scanLabels?.Detail.Text != "近 7 天 678.9K Token  ·  已读 2/500 份日志" ||
+            content.Controls.Find("usage-export-data", true).Length != 0)
+            throw new InvalidOperationException("切页后扫描进度或导出状态错误");
+        Refresh();
+        using (var picture = new Bitmap(ClientSize.Width, ClientSize.Height))
+        {
+            using (var graphics = Graphics.FromImage(picture)) graphics.CopyFromScreen(PointToScreen(Point.Empty), Point.Empty, ClientSize);
+            picture.Save(Path.Combine(output, "recent-codex.png"), ImageFormat.Png);
+        }
         var withBudget = System.Text.Json.Nodes.JsonNode.Parse(DemoData)!.AsObject();
         withBudget["budget"] = System.Text.Json.Nodes.JsonNode.Parse("""{"status":"ok","daily":{"budget_cny":"20","spent_cny":"17.864","partial":true},"weekly":{"budget_cny":"100","spent_cny":"42","partial":true}}""");
         using (var document = System.Text.Json.JsonDocument.Parse(withBudget.ToJsonString())) Render(document.RootElement);

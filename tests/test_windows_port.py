@@ -896,6 +896,32 @@ class WindowsBackendTests(unittest.TestCase):
         totals = codex['value']['periods']['all']['totals']
         self.assertEqual((totals['fresh_input'], totals['cache_read'], totals['output']), (60, 40, 20))
 
+    def test_recent_codex_preview_prioritizes_new_files_and_matches_final_periods(self):
+        now = datetime(2026, 12, 1, 12, tzinfo=timezone.utc).timestamp()
+        def event(stamp, amount):
+            return json.dumps({"timestamp": stamp, "type": "event_msg", "payload": {"type": "token_count",
+                "info": {"total_token_usage": {"total_tokens": amount}}}}) + "\n"
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"CODEX_HOME": ""}):
+            home = Path(root)
+            active = home / ".codex" / "sessions"
+            archive = home / ".codex" / "archived_sessions"
+            active.mkdir(parents=True)
+            archive.mkdir()
+            old = active / "older.jsonl"
+            old.write_text(event(now - 9 * 86400, 50) + event(now - 2 * 86400, 70), encoding="utf-8")
+            os.utime(old, (now - 86400, now - 86400))
+            recent = active / "newer.jsonl"
+            recent.write_text(event(now - 1, 90) + event(now + 1, 100), encoding="utf-8")
+            duplicate = archive / recent.name
+            duplicate.write_bytes(recent.read_bytes())
+            os.utime(duplicate, (now - 86400, now - 86400))
+            frames = []
+            result = backend.histories(home, now, frames.append)["Codex"]()
+            self.assertEqual(frames[0]["recent_codex"], {"read": 1, "total": 2, "today": 90, "week": 90})
+            self.assertEqual(frames[-1]["recent_codex"], {"read": 2, "total": 2, "today": 90, "week": 110})
+            periods = result["value"]["periods"]
+            self.assertEqual([periods[k]["totals"]["total_tokens"] for k in ("today", "7d", "all")], [90, 110, 160])
+
     def test_quota_read_is_limited_to_read_only_rpc(self):
         class FakeRPC:
             def __init__(self, binary, timeout): pass
