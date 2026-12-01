@@ -1811,7 +1811,12 @@ internal sealed partial class MeterWindow : Form
         var history = GetValue(root, "history");
         if (history.ValueKind == JsonValueKind.Object)
         {
-            AddCodexReadNotice(history);
+            var codexSource = GetValue(history, "Codex");
+            // 其他工具已有用量时，未安装 Codex 的提示放在来源列表末尾，仍可主动核对目录。
+            bool noticeAfterSources = GetString(codexSource, "reason", "") == "codex_sessions_not_found" &&
+                GetString(GetValue(codexSource, "log_scan"), "location", "") == "default" &&
+                history.EnumerateObject().Any(x => x.Name != "Codex" && GetString(x.Value, "status", "") is "available" or "partial");
+            if (!noticeAfterSources) AddCodexReadNotice(codexSource);
             AddUsageSummary(history);
             AddUsageSources(history);
             AddModelRanking(history);
@@ -1857,6 +1862,7 @@ internal sealed partial class MeterWindow : Form
                 AddCard(item.Name, dayTokens.HasValue ? FormatNumber(dayTokens.Value) + " " + UsagePeriodLabel : "暂无数据", note, null, extra, costNote);
             }
             if (visible == 0) AddCard("本机记录", "暂无数据", "未发现支持的会话记录", null);
+            if (noticeAfterSources) AddCodexReadNotice(codexSource);
         }
         AddCodexImageFiles(GetValue(root, "image_files"));
         }

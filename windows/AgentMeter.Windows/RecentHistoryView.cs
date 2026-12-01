@@ -5,9 +5,8 @@ namespace AgentMeter.Windows;
 
 internal sealed partial class MeterWindow
 {
-    void AddCodexReadNotice(JsonElement history)
+    void AddCodexReadNotice(JsonElement codex)
     {
-        var codex = GetValue(history, "Codex");
         var scan = GetValue(codex, "log_scan");
         if (scan.ValueKind != JsonValueKind.Object) return;
         string state = GetString(codex, "status", ""), reason = GetString(codex, "reason", "");
@@ -17,9 +16,6 @@ internal sealed partial class MeterWindow
         int read = Count("rollouts_read"), skipped = Count("rollouts_skipped"), dirs = Count("directories_unreadable");
         if (reason == "codex_sessions_not_found")
         {
-            // 已使用其他工具、且未指定 Codex 目录时，避免把未安装 Codex 当作异常。
-            if (location != "CODEX_HOME" && history.EnumerateObject().Any(x => x.Name != "Codex" &&
-                GetString(x.Value, "status", "") is "available" or "partial")) return;
             title = "未找到 Codex 日志目录";
             detail = $"请检查{(location == "CODEX_HOME" ? " CODEX_HOME 指向的目录" : location)}下的 sessions 或 archived_sessions。";
         }

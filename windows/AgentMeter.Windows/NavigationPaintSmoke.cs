@@ -207,6 +207,11 @@ internal sealed partial class MeterWindow
             using (var graphics = Graphics.FromImage(picture)) graphics.CopyFromScreen(PointToScreen(Point.Empty), Point.Empty, ClientSize);
             picture.Save(Path.Combine(output, "codex-read-notice.png"), ImageFormat.Png);
         }
+        noticeSnapshot["history"]!["Codex"] = System.Text.Json.Nodes.JsonNode.Parse("""{"status":"unavailable","reason":"codex_sessions_not_found","log_scan":{"location":"default"}}""");
+        using (var document = System.Text.Json.JsonDocument.Parse(noticeSnapshot.ToJsonString())) Render(document.RootElement);
+        var absentNotice = content.Controls.Find("codex-read-notice", false).Single();
+        if (content.Controls.IndexOf(absentNotice) <= content.Controls.IndexOf(content.Controls.Find("usage-export-data", false).Single()))
+            throw new InvalidOperationException("其他来源有用量时应在本机账本末尾显示缺失目录提示");
         var withBudget = System.Text.Json.Nodes.JsonNode.Parse(DemoData)!.AsObject();
         withBudget["budget"] = System.Text.Json.Nodes.JsonNode.Parse("""{"status":"ok","daily":{"budget_cny":"20","spent_cny":"17.864","partial":true},"weekly":{"budget_cny":"100","spent_cny":"42","partial":true}}""");
         using (var document = System.Text.Json.JsonDocument.Parse(withBudget.ToJsonString())) Render(document.RootElement);
