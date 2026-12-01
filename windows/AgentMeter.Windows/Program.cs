@@ -1811,6 +1811,7 @@ internal sealed partial class MeterWindow : Form
         var history = GetValue(root, "history");
         if (history.ValueKind == JsonValueKind.Object)
         {
+            AddCodexReadNotice(history);
             AddUsageSummary(history);
             AddUsageSources(history);
             AddModelRanking(history);
@@ -1835,6 +1836,10 @@ internal sealed partial class MeterWindow : Form
                     ? $"近 7 天 {FormatNumber(weekTokens.Value)}  ·  近 30 天 {FormatNumber(monthTokens.Value)}"
                     : allTokens.HasValue ? "累计 " + FormatNumber(allTokens.Value) + " tokens" : Reason(item.Value);
                 string? extra = allTokens.HasValue && weekTokens.HasValue && monthTokens.HasValue ? "累计 " + FormatNumber(allTokens.Value) + " tokens" : null;
+                if (item.Name == "Codex" && extra is not null && GetString(item.Value, "status", "") == "available" &&
+                    GetValue(GetValue(item.Value, "log_scan"), "rollouts_read") is { ValueKind: JsonValueKind.Number } read &&
+                    read.TryGetInt32(out int files))
+                    extra += $" · 已读 {files} 份日志";
                 if (GetString(item.Value, "status", "") == "partial")
                 {
                     string detail = GetString(item.Value, "reason", "") == "opencode_v2_partial" ? "部分新版记录未计入" : "部分记录未读取";
@@ -2241,6 +2246,8 @@ internal sealed partial class MeterWindow : Form
         "invalid_minimax_region" => "MiniMax 区域设置不正确（cn 或 global）",
         "history_loading" => "后台扫描中，请稍候",
         "history_no_usage_records" => "没有可统计的用量记录",
+        "codex_directory_unreadable" => "日志目录无法读取，请检查权限",
+        "codex_rollout_unreadable" => "日志无法读取，请检查权限或文件完整性",
         "codex_sessions_not_found" or "claude_projects_not_found" or "gemini_chats_not_found" or "workbuddy_projects_not_found" or "zcode_db_not_found" or "dsh_sessions_not_found" => "未找到本机会话记录",
         "zstd_unavailable" => "部分压缩会话无法读取",
         "trae_session_missing" => "请在托盘菜单连接 TRAE 中国区",

@@ -152,6 +152,7 @@ class PairingTests(ServerCase):
         creator.join(10)
         final = joined[-1]
         self.assertEqual(final["event"], "joined")
+        self.assertEqual(next(event["sas"] for event in joined if event["event"] == "joining"), final["sas"])
         self.assertEqual(SyncKeys(base64.b64decode(final["master_key"]), final["space_id"]).master_key, master)
         self.assertEqual(final["sas"], next(event["sas"] for event in events if event.get("event") == "paired"))
 

@@ -24,6 +24,75 @@ from agent_meter.kimi import process_exists
 
 
 class WindowsBackendTests(unittest.TestCase):
+    def test_codex_log_diagnostics_distinguish_missing_empty_partial_and_failed(self):
+        now = 1796155200
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root)
+            codex = home / "synthetic-private-root"
+            active, archive = codex / "sessions", codex / "archived_sessions"
+            def scan():
+                item = backend.histories(home, now)["Codex"]()
+                raw = {"observed_at": now, "version": 1, "account": {}, "history": {"Codex": item}}
+                result = backend.compact_history(raw)["history"]["Codex"]
+                self.assertNotIn("synthetic-private", json.dumps(result))
+                return result
+
+            with patch.dict(os.environ, {"CODEX_HOME": str(codex)}):
+                missing = scan()
+                self.assertEqual(missing["reason"], "codex_sessions_not_found")
+                self.assertEqual(missing["log_scan"]["location"], "environment")
+                self.assertNotIn("rollouts_read", missing["log_scan"])
+                active.mkdir(parents=True)
+                self.assertEqual(scan()["log_scan"]["rollouts_read"], 0)
+                path = active / "synthetic-private-session.jsonl"
+                path.write_text('{}\n', encoding="utf-8")
+                empty = scan()
+                self.assertEqual((empty["reason"], empty["log_scan"]["rollouts_read"]), ("history_no_usage_records", 1))
+                event = {"timestamp": now-1, "type":"event_msg", "payload":{"type":"token_count",
+                         "info":{"total_token_usage":{"total_tokens":20}}}}
+                path.write_text(json.dumps(event)+"\n", encoding="utf-8")
+                archive.mkdir()
+                (archive / path.name).write_bytes(path.read_bytes())
+                broken = active / "broken.jsonl.zst"
+                broken.write_bytes(b"not a zstd frame")
+                partial = scan()
+                self.assertEqual(partial["status"], "partial")
+                counts = partial["log_scan"]
+                self.assertEqual((counts["rollouts_read"], counts["rollouts_skipped"], counts["duplicate_copies"]), (1, 1, 1))
+                self.assertEqual(counts["last_usage_day"], datetime.fromtimestamp(now-1, backend.DISPLAY_ZONE).date().isoformat())
+                self.assertEqual(partial["value"]["periods"]["all"]["totals"]["total_tokens"], 20)
+                (archive / path.name).unlink()
+                path.unlink()
+                failed = scan()
+                self.assertEqual((failed["status"], failed["log_scan"]["rollouts_skipped"]), ("unavailable", 1))
+                broken.unlink()
+                original = os.scandir
+                def deny(folder):
+                    if Path(folder) == archive:
+                        raise PermissionError()
+                    return original(folder)
+                with patch("os.scandir", side_effect=deny):
+                    blocked = scan()
+                    self.assertEqual(blocked["reason"], "codex_directory_unreadable")
+                    self.assertEqual(blocked["log_scan"]["directories_unreadable"], 1)
+
+    def test_recent_preview_and_final_follow_upstream_calendar_days(self):
+        now = datetime(2026, 12, 2, 15, tzinfo=backend.DISPLAY_ZONE).timestamp()
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"CODEX_HOME": root}):
+            sessions = Path(root) / "sessions"
+            sessions.mkdir()
+            # 近七个自然日从 11 月 26 日零点开始；旧的 168 小时口径还会收进前一天晚上。
+            boundary = datetime(2026, 11, 26, tzinfo=backend.DISPLAY_ZONE).timestamp()
+            for i, stamp in enumerate([boundary-1, boundary, now-1]):
+                event = {"timestamp":stamp, "type":"event_msg", "payload":{"type":"token_count",
+                         "info":{"total_token_usage":{"total_tokens":10}}}}
+                (sessions / f"{i}.jsonl").write_text(json.dumps(event)+"\n", encoding="utf-8")
+            frames = []
+            metric = backend.histories(Path(root), now, frames.append)["Codex"]()
+            self.assertEqual(frames[-1]["recent_codex"]["week"], 20)
+            totals = metric["value"]["periods"]
+            self.assertEqual([totals[k]["totals"]["total_tokens"] for k in ("today","7d","all")], [10,20,30])
+
     def test_mimo_session_is_explicit_and_only_allowlisted_cookies_are_sent(self):
         answers = {'/balance': {'code': 0, 'data': {'balance': '12.3', 'currency': 'CNY'}},
                    '/tokenPlan/detail': {'code': 0, 'data': {'planCode': 'lite'}},

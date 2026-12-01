@@ -25,7 +25,9 @@ token_count diff rule.
 Only token fields are read, never message text.
 """
 import json
+import os
 import sqlite3
+import stat
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -322,9 +324,21 @@ def _codex_log(path, route_name, zstd_binary):
             yield handle
 
 
-def _codex_logs(root):
-    return (path for path in root.rglob("*.jsonl*")
-            if path.name.endswith((".jsonl", ".jsonl.zst", ".jsonl.zstd")))
+def _codex_logs(root, on_error):
+    for directory, subdirs, files in os.walk(root, onerror=on_error, followlinks=False):
+        if os.name == "nt":
+            # Python 3.10 的 walk 会跟随 NTFS 目录联接，跳过联接可以避免循环或重复扫描。
+            for name in subdirs.copy():
+                try:
+                    info = os.lstat(os.path.join(directory, name))
+                    if getattr(info, "st_reparse_tag", None) == stat.IO_REPARSE_TAG_MOUNT_POINT:
+                        subdirs.remove(name)
+                except OSError as exc:
+                    on_error(exc)
+                    subdirs.remove(name)
+        for name in files:
+            if name.endswith((".jsonl", ".jsonl.zst", ".jsonl.zstd")):
+                yield Path(directory) / name
 
 
 def _rollout_priority(path):
@@ -336,14 +350,27 @@ def _rollout_priority(path):
 
 def load_codex(*roots, zstd_binary=None, diagnostics=None, on_rollout=None, archive_index=None):
     records = []
-    present = [Path(root) for root in roots if root and Path(root).is_dir()]
-    if not present:
+    present = []
+    unreadable_dirs = 0
+    def directory_error(_exc):
+        nonlocal unreadable_dirs
+        unreadable_dirs += 1
+    for root in filter(None, roots):
+        path = Path(root)
+        try:
+            if stat.S_ISDIR(path.stat().st_mode):
+                present.append(path)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError as exc:
+            directory_error(exc)
+    if not present and not unreadable_dirs:
         raise SourceError("codex_sessions_not_found")
     # The same rollout may be copied between active and archive roots.
     # Prefer plain over compressed and, within one format, the newest copy.
     paths = {}
     for root in present:
-        for path in _codex_logs(root):
+        for path in _codex_logs(root, directory_error):
             base = path.stem if is_compressed(path) else path.name
             paths.setdefault(base, []).append(path)
     seen = set()
@@ -385,10 +412,13 @@ def load_codex(*roots, zstd_binary=None, diagnostics=None, on_rollout=None, arch
                            duplicate_copies=sum(len(copies)-1 for copies in paths.values()))
         if archive_index is not None:
             diagnostics["archive_index_hits"] = archive_index.hits
-        if skipped:
+        if unreadable_dirs:
+            diagnostics["directories_unreadable"] = unreadable_dirs
+        if skipped or unreadable_dirs:
+            reason = reason or "codex_directory_unreadable"
             diagnostics["reason"] = reason
-    if skipped and not seen:
-        raise SourceError(reason)
+    if (skipped or unreadable_dirs) and not seen:
+        raise SourceError(reason or "codex_directory_unreadable")
     return records
 
 
@@ -513,14 +543,15 @@ def claude_tokens_metric(root, now, zone=ZoneInfo("Asia/Shanghai"), desktop_root
 
 
 def codex_tokens_metric(sessions_dir, archives_dir, now, zone=ZoneInfo("Asia/Shanghai"),
-                        zstd_binary=None, on_rollout=None, archive_index=None):
-    diagnostics = {}
+                        zstd_binary=None, on_rollout=None, archive_index=None, diagnostics=None):
+    if diagnostics is None:
+        diagnostics = {}
     records = load_codex(sessions_dir, archives_dir, zstd_binary=zstd_binary, diagnostics=diagnostics,
                          on_rollout=on_rollout, archive_index=archive_index)
     value = _metric_value(records, now, zone, "codex", "codex_cli_local_rollouts",
                           "cumulative_total_diff_per_session")
     value["scan"] = diagnostics
-    return metric(value, status="partial" if diagnostics["rollouts_skipped"] else "available",
+    return metric(value, status="partial" if diagnostics.get("reason") else "available",
                   reason=diagnostics.get("reason"))
 
 

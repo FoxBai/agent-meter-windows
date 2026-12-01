@@ -186,6 +186,27 @@ internal sealed partial class MeterWindow
             using (var graphics = Graphics.FromImage(picture)) graphics.CopyFromScreen(PointToScreen(Point.Empty), Point.Empty, ClientSize);
             picture.Save(Path.Combine(output, "recent-codex.png"), ImageFormat.Png);
         }
+        var noticeSnapshot = System.Text.Json.Nodes.JsonNode.Parse(DemoData)!.AsObject();
+        var testCodex = noticeSnapshot["history"]!["Codex"]!;
+        testCodex["status"] = "partial";
+        testCodex["reason"] = "codex_rollout_unreadable";
+        testCodex["log_scan"] = System.Text.Json.Nodes.JsonNode.Parse("""{"location":"default","rollouts_read":18,"rollouts_skipped":2}""");
+        noticeSnapshot["account"] = System.Text.Json.Nodes.JsonNode.Parse("""{"status":"loading"}""");
+        using (var document = System.Text.Json.JsonDocument.Parse(noticeSnapshot.ToJsonString())) Render(document.RootElement, accountDetailsPending: true);
+        content.AutoScrollPosition = Point.Empty;
+        await Task.Delay(150);
+        var notice = content.Controls.Find("codex-read-notice", false).Single();
+        var title = notice.Controls.Find("codex-read-title", false).Single();
+        var detail = notice.Controls.Find("codex-read-detail", false).Single();
+        var copy = notice.Controls.OfType<Button>().Single();
+        if (title.Text != "Codex 日志只读到一部分" || !detail.Text.Contains("已读 18 份 · 2 份未读") ||
+            title.Right > copy.Left || copy.Right > notice.Width || detail.Bottom > notice.Height)
+            throw new InvalidOperationException("Codex 读取提示文字或按钮布局错误");
+        using (var picture = new Bitmap(ClientSize.Width, ClientSize.Height))
+        {
+            using (var graphics = Graphics.FromImage(picture)) graphics.CopyFromScreen(PointToScreen(Point.Empty), Point.Empty, ClientSize);
+            picture.Save(Path.Combine(output, "codex-read-notice.png"), ImageFormat.Png);
+        }
         var withBudget = System.Text.Json.Nodes.JsonNode.Parse(DemoData)!.AsObject();
         withBudget["budget"] = System.Text.Json.Nodes.JsonNode.Parse("""{"status":"ok","daily":{"budget_cny":"20","spent_cny":"17.864","partial":true},"weekly":{"budget_cny":"100","spent_cny":"42","partial":true}}""");
         using (var document = System.Text.Json.JsonDocument.Parse(withBudget.ToJsonString())) Render(document.RootElement);

@@ -244,7 +244,8 @@ def account_sources(home, now, disabled_accounts=frozenset(), enable_minimax=Fal
 
 
 def histories(home, now, progress=None, index_directory=None):
-    codex = Path(os.environ.get("CODEX_HOME") or home / ".codex")
+    codex_home = os.environ.get("CODEX_HOME")
+    codex = Path(codex_home or home / ".codex")
     claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
     kimi_root = Path(os.environ.get("KIMI_CODE_HOME") or home / ".kimi-code")
     xdg = os.environ.get("XDG_DATA_HOME")
@@ -257,10 +258,21 @@ def histories(home, now, progress=None, index_directory=None):
             raise SourceError("opencode_memory_database")
         return collect_opencode_tokens(opencode_path, now)["metrics"]["tokens"]
     def codex_usage():
+        details = {}
         with CodexArchiveIndex(index_directory) as index:
-            return codex_tokens_metric(codex / "sessions", codex / "archived_sessions", now,
-                                       on_rollout=recent_usage_progress(now, progress) if progress else None,
-                                       archive_index=index if index.db is not None else None)
+            item = guarded(lambda: codex_tokens_metric(
+                codex / "sessions", codex / "archived_sessions", now, diagnostics=details,
+                on_rollout=recent_usage_progress(now, progress) if progress else None,
+                archive_index=index if index.db is not None else None))
+        # 只传计数、日期和目录选择方式；源路径及会话名称留在采集进程。
+        scan = {"location": "environment" if codex_home else "default"}
+        for key in ("rollouts_read", "rollouts_skipped", "directories_unreadable", "duplicate_copies"):
+            if key in details:
+                scan[key] = details[key]
+        days = (item.get("value") or {}).get("daily_buckets", [])
+        scan["last_usage_day"] = next((day["date"] for day in reversed(days) if day["tokens"] > 0), None)
+        item["log_scan"] = scan
+        return item
     return {
         "Codex": codex_usage,
         "Claude Code": lambda: claude_tokens_metric(claude / "projects", now),
@@ -865,6 +877,9 @@ def compact_history(result, price_table=_DEFAULT_PRICE_TABLE):
                               "basis": "codex_generated_images_png_files", "time_basis": "file_modified_time"}}
         elif state in {"unavailable", "error"}:
             compact["image_files"] = {"status": state, "reason": image.get("reason"), "value": None}
+    codex_scan = result["history"].get("Codex", {}).get("log_scan")
+    if codex_scan is not None:
+        compact["history"]["Codex"]["log_scan"] = codex_scan
     compact["daily_trend"] = recent_daily_trend(result)
     compact["calendar_report"] = calendar_report(result)
     try:
