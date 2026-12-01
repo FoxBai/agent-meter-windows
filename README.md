@@ -8,7 +8,7 @@
 [![下载预览版](https://img.shields.io/github/v/release/FoxBai/agent-meter-windows?include_prereleases&label=Windows%20预览版)](https://github.com/FoxBai/agent-meter-windows/releases)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[下载 Alpha 51 · Windows x64](https://github.com/FoxBai/agent-meter-windows/releases/tag/windows-v0.1.0-alpha.51) · [快速使用](windows/QUICK_START.md) · [数据来源](windows/OVERVIEW.md#支持的数据来源) · [更新记录](windows/CHANGELOG.md) · [English](windows/OVERVIEW.en.md)
+[下载 Alpha 52 · Windows x64](https://github.com/FoxBai/agent-meter-windows/releases/tag/windows-v0.1.0-alpha.52) · [快速使用](windows/QUICK_START.md) · [数据来源](windows/OVERVIEW.md#支持的数据来源) · [更新记录](windows/CHANGELOG.md) · [English](windows/OVERVIEW.en.md)
 
 </div>
 
@@ -29,6 +29,8 @@
 面板优先读取最近更新的 Codex 会话。「账户」和「用量」页先显示今日、近 7 天已读出的 Token 以及日志读取进度。长会话按每次请求的时间归账。完整扫描结束后，窗口自动换成所有可用来源的汇总，并开放导出。首次有数字的时间取决于最近日志的大小。
 
 右键托盘图标，勾选「加速 Codex 历史扫描」。首次完整刷新会为压缩日志建立本机索引。下次启动直接复用未改动日志的请求时间、模型和 Token 计数，再按当天日期计算各周期用量。新日志和已改动的日志照常读取，会话移入归档后仍只计一次，移出两个来源目录或删除后不再计入。
+
+一次 Windows x64 便携包实测中，同一台电脑从启动采集进程到返回完整本机统计，首次建索引用了 237.48 秒，重启后用了 24.91 秒。耗时随日志、磁盘和其他用量来源变化。[测试条件及托盘复测](windows/PORT_PLAN.md#alpha-52-重启后复用压缩日志)
 
 <img src="windows/assets/alpha51-recent-usage.png" width="440" alt="演示面板中已读 2 份日志，今日与近 7 天的部分用量并排显示">
 

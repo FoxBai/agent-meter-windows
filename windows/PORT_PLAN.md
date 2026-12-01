@@ -10,6 +10,21 @@
 
 下一次面向用户的发版优先交付能在托盘里看到的修复，附复现条件、前后画面和验证范围。验证阶段使用 [中文问题反馈](https://github.com/FoxBai/agent-meter-windows/issues/new/choose) 收集版本、屏幕缩放、触发步骤。稳定版仍需覆盖实体设备上的常用操作。
 
+## Alpha 52 重启后复用压缩日志
+
+在 Windows x64 上解压随版本发布的便携包，使用同一份本机账本、单独的临时设置目录和空索引。向两个先后启动的独立采集进程各发送一次本机刷新。扫描覆盖上千份日志，压缩日志总量超过 20 GiB，两次都读完全部可读取的会话。临时索引在复测后清理。
+
+| 从启动采集进程算起 | 首次建立索引 | 重启后复用索引 |
+| --- | ---: | ---: |
+| 收到第一条近期用量小计 | 1.83 秒 | 1.53 秒 |
+| 收到所有本机来源的完整统计 | 237.48 秒 | 24.91 秒 |
+
+每次都核对了最后一次 Codex 小计与该次完整结果的今日、近 7 天 Token 一致。表中是一次前后对照，未清空操作系统文件缓存，计时包含采集、汇总和活动读取。账户服务查询及面板绘制另行执行。
+
+隔离的 Windows 桌面从公开下载包复测了四档缩放下的托盘开合、七页导航和用量卡片。在 100% 下还通过正式托盘菜单启用索引、退出程序，再次启动后从菜单关闭并核实文件已清理。200% 测试机最高只提供 1920 × 1080、175% 缩放，该档和混合缩放双屏暂待实机验收。[100% 及正式菜单开关](https://github.com/FoxBai/agent-meter-windows/actions/runs/46663709264) · [125%](https://github.com/FoxBai/agent-meter-windows/actions/runs/46663709399) · [150%](https://github.com/FoxBai/agent-meter-windows/actions/runs/46663709298) · [175%](https://github.com/FoxBai/agent-meter-windows/actions/runs/46663709393) · [200% 环境记录](https://github.com/FoxBai/agent-meter-windows/actions/runs/46662799869)
+
+[Alpha 52 便携包与校验值](https://github.com/FoxBai/agent-meter-windows/releases/tag/windows-v0.1.0-alpha.52) · [Windows 构建和测试](https://github.com/FoxBai/agent-meter-windows/actions/runs/46662705278)
+
 ## Alpha 51 先看近期用量
 
 Windows 版接入上游 `cfe9e5b` 后，采集器会优先扫描最近更新的 Codex 会话。每份日志仍沿用原有去重规则，按每次请求的时间分别计入今日和近 7 天。托盘在读取第一份后就能显示小计，再按扫描进度更新，完整读取所有来源后才使用正式统计进行预算计算和导出。
