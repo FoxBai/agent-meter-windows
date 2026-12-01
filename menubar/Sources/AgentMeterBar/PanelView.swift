@@ -32,7 +32,7 @@ struct PanelView: View {
             header
             if let snapshot = store.displaySnapshot { CockpitStrip(snapshot: snapshot, now: store.now) }
             PillTabs(items: Tab.allCases, title: { $0.label },
-                     selection: Binding(get: { selectedTab }, set: { tabRaw = $0.rawValue }))
+                     selection: Binding(get: { selectedTab }, set: { tabRaw = $0.rawValue }), fitsLabels: true)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 10)
 
@@ -119,6 +119,11 @@ struct PanelView: View {
     }
 
     private var statusLine: String {
+        if let snapshot = store.snapshot, snapshot.raw["restored_from_disk"].bool == true,
+           let observed = snapshot.collectedAt {
+            let refreshing = store.isBusy ? " · 正在更新" : ""
+            return "上次采集 \(Fmt.moment(observed, now: store.now))\(refreshing)"
+        }
         switch store.phase {
         case .starting: return "正在启动本机后端…"
         case .loading: return "正在读取各来源…"
@@ -165,7 +170,7 @@ struct PanelView: View {
             }
             Divider()
             Button("连接网页账户 / API 密钥…") { ConnectionManager.shared.showConnections() }
-            Button("多机同步（合并用量）…") { SyncWindow.show() }
+            Button("多设备同步…") { SyncWindow.show() }
             Button("调整卡片顺序…") { SourceOrderWindow.show() }
             Button("API 价格表（本机估算）…") { PricesWindow.show() }
             Button("预算与异常提醒…") { BudgetWindow.show() }
@@ -222,6 +227,7 @@ struct PanelView: View {
                 }
             }
             Divider()
+            CheckForUpdatesButton()
             Button("退出 Agent 用量") { NSApp.terminate(nil) }
         } label: {
             Image(systemName: "ellipsis")
@@ -247,7 +253,9 @@ struct PanelView: View {
             case .usage: UsageView(snapshot: snapshot, now: store.now, budget: store.budget,
                                    remoteUsage: store.syncHistory?["usage"],
                                    syncDevices: store.syncHistory?["devices"].array ?? [],
-                                   localDeviceName: store.syncDeviceName)
+                                   localDeviceName: store.syncDeviceName,
+                                   syncConfigured: store.isSyncConfigured,
+                                   syncHistoryLoaded: store.syncHistory != nil)
             case .apps: ActivityView(snapshot: snapshot)
             case .processes: ProcessesView(snapshot: snapshot, now: store.now)
             case .pet: PetTabView()

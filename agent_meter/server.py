@@ -70,6 +70,11 @@ def make_server(service,token,port=8769):
                 self.send_json(400,{"error":"unsupported_query"});return
             if route.path=="/v1/health":
                 self.send_json(200,{"status":"ok","schema_version":SCHEMA_VERSION});return
+            if route.path=="/v1/snapshot/cached":
+                data=service.snapshot_for_display()
+                if data is None:self.send_json(404,{"error":"snapshot_not_cached"})
+                else:self.send_json(200,data)
+                return
             if route.path in {"/v1/prices","/v1/prices/USD","/v1/prices/CNY"}:
                 from .prices import load_prices
                 from .peak import WINDOW
@@ -108,12 +113,12 @@ def make_server(service,token,port=8769):
                 try:self.send_json(200,service.processes())
                 except Exception:self.send_json(500,{"error":"processes_failed"})
                 return
-            if route.path in {"/v1/projects","/v1/status","/v1/periods/week","/v1/periods/month"}:
+            if route.path in {"/v1/projects","/v1/status","/v1/periods/week","/v1/periods/month",
+                              "/v1/periods/all-devices/week","/v1/periods/all-devices/month"}:
                 # Projections of the cached snapshot; no new account collection.
                 try:
-                    import time as _time
-                    data=service.get()
-                    now=_time.time()
+                    data=service.snapshot_for_display() or {}
+                    now=service.clock()
                     if route.path=="/v1/projects":
                         from .projects import project_usage
                         self.send_json(200,project_usage(service.config,data))
@@ -124,8 +129,17 @@ def make_server(service,token,port=8769):
                         from .report_periods import compute_period_report
                         from .prices import load_prices
                         from .exchange_rates import rate_from
-                        table=load_prices(service.config["runtime_dir"],"CNY",fx_rate=rate_from(data))
-                        self.send_json(200,compute_period_report(data,table,now,route.path.rsplit("/",1)[-1]))
+                        runtime=service.config["runtime_dir"]
+                        table=load_prices(runtime,"CNY",fx_rate=rate_from(data))
+                        kind=route.path.rsplit("/",1)[-1]
+                        if route.path.startswith("/v1/periods/all-devices/"):
+                            from .sync_store import load_store
+                            from .sync_usage import remote_token_rows
+                            remotes=[row for _,row in remote_token_rows(load_store(runtime))]
+                            report=compute_period_report(data,table,now,kind,remote_usage=remotes)
+                        else:
+                            report=compute_period_report(data,table,now,kind)
+                        self.send_json(200,report)
                 except Exception:
                     self.send_json(500,{"error":"projection_failed"})
                 return
@@ -135,15 +149,22 @@ def make_server(service,token,port=8769):
                 try:self.send_json(200,landing_scorecard(str(Path(service.config["runtime_dir"])/"reset-forecast-landings.json")))
                 except Exception:self.send_json(500,{"error":"landings_failed"})
                 return
-            if route.path in {"/v1/export/json","/v1/export/csv"}:
+            if route.path in {"/v1/export/json","/v1/export/csv",
+                              "/v1/export/all-devices/json","/v1/export/all-devices/csv"}:
                 # Local export projects the cached snapshot; never collects.
                 import time as _time
                 from .export_data import export_payload, export_csv
-                data=service.peek() or {}
-                if route.path=="/v1/export/json":
-                    self.send_json(200,export_payload(data,_time.time()))
+                all_devices=route.path.startswith("/v1/export/all-devices/")
+                data=(service.snapshot_for_display() if all_devices else service.peek()) or {}
+                if all_devices:
+                    from .export_data import export_all_payload, export_all_csv
+                    from .sync_store import load_store
+                    store=load_store(service.config["runtime_dir"])
+                if route.path.endswith("/json"):
+                    payload=export_all_payload(data,store,_time.time()) if all_devices else export_payload(data,_time.time())
+                    self.send_json(200,payload)
                 else:
-                    body=export_csv(data).encode()
+                    body=(export_all_csv(data,store) if all_devices else export_csv(data)).encode()
                     self.send_response(200)
                     self.send_header("Content-Type","text/csv; charset=utf-8")
                     self.send_header("Content-Length",str(len(body)))
@@ -163,13 +184,20 @@ def make_server(service,token,port=8769):
                     from .sync_payload import card_tally, quota_rows, usage_rows
                     from .sync_quota import series as local_quota_series
                     from .sync_usage import usage_periods
+                    from .exchange_rates import rate_from
                     runtime=service.config["runtime_dir"]
-                    data=service.get()
+                    # Remote history is available before first collection. Use
+                    # only current-process data to match local account rows.
+                    data=service.peek() or {}
                     store=load_store(runtime)
                     local=store.get("local_device") or ""
                     # The service's clock, never the wall clock: the same
                     # "now" as the snapshot the rows are projected from.
                     now=service.clock()
+                    display=service.snapshot_for_display() or {}
+                    snapshot_at=(display.get("collected_at") or {}).get("epoch_seconds")
+                    if type(snapshot_at) not in (int, float) or not 0 <= snapshot_at <= now:
+                        snapshot_at=None
                     local_quota=quota_rows(data,now)
                     # Keyless accounts are matched by their quota for every account view.
                     accounts=resolve_accounts(store,local_quota)
@@ -186,7 +214,8 @@ def make_server(service,token,port=8769):
                                         "credits":day_history(store,"credits"),
                                         "cards":card_history(store,card_tally(data)),
                                         "devices":device_summaries(store),
-                                        "usage":usage_periods(store,runtime,now)})
+                                        "usage":usage_periods(store,runtime,now,snapshot_at=snapshot_at,
+                                                              fx_rate=rate_from(display))})
                 except Exception:
                     self.send_json(500,{"error":"sync_history_failed"})
                 return
@@ -303,6 +332,18 @@ def make_server(service,token,port=8769):
                 except OSError:
                     self.send_json(500,{"error":"sync_forget_failed"});return
                 self.send_json(200,{"device":device,"forgotten":True});return
+            if self.path=="/v1/sync/reconcile":
+                try:
+                    from .sync_store import reconcile_devices
+                    body=self.read_json(MAX_SESSION_BODY)
+                    if body is None:return
+                    if not isinstance(body,dict):raise ValueError("invalid_device_manifest")
+                    removed=reconcile_devices(service.config["runtime_dir"],body.get("local_device"),body.get("devices"))
+                except ValueError:
+                    self.send_json(400,{"error":"invalid_device_manifest"});return
+                except OSError:
+                    self.send_json(500,{"error":"sync_reconcile_failed"});return
+                self.send_json(200,{"removed":removed});return
             if self.path=="/v1/doubao/import-app-cookies":
                 # 从本机豆包客户端的 Cookie 库取登录态；只回给本机 App，不落盘。
                 if self.headers.get("Content-Length","0")!="0" or self.headers.get("Transfer-Encoding"):

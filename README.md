@@ -16,7 +16,7 @@
 
 <p align="center"><img src="windows/assets/screenshot.png" width="365" alt="深色托盘面板中的账户额度和用量趋势"> <img src="windows/assets/screenshot-light.png" width="365" alt="浅色主题账户面板"></p>
 
-上图为虚构账户的演示画面。Windows 托盘移植最初在本仓库开发，上游已合入 Alpha 49。当前版本基于上游 11 月 24 日的主线继续开发。[上游项目](https://github.com/Gary23333/agent-meter) · [合并记录](https://github.com/Gary23333/agent-meter/commit/fcc8d712)
+上图为虚构账户的演示画面。Windows 托盘移植最初在本仓库开发，上游已合入 Alpha 49。Windows 主线已同步上游 [0.13.6](https://github.com/Gary23333/agent-meter/commit/497c1ef)。[上游项目](https://github.com/Gary23333/agent-meter) · [合并记录](https://github.com/Gary23333/agent-meter/commit/fcc8d712)
 
 ## 安装与更新
 

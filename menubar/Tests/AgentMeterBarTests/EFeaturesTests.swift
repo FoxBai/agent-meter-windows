@@ -88,6 +88,20 @@ final class EFeaturesTests: XCTestCase {
         XCTAssertEqual(changed.comparableChange, "+20.0%")
     }
 
+    func testAllTimeKeepsRemoteUsageAcrossTheBeijingCutoff() throws {
+        let after = try XCTUnwrap(Fmt.parseDay("2026-12-02"))
+        let snap = Snapshot(.object(["collected_at": .object(["epoch_seconds": .number(after.timeIntervalSince1970)])]))
+        let stale = json(#"{"through_day":"2026-12-01","periods":{"all":{"device_count":2}}}"#)
+        let current = json(#"{"through_day":"2026-12-02"}"#)
+
+        XCTAssertFalse(LocalUsage.remoteProjectionMatchesSnapshotDay(stale, snapshot: snap))
+        XCTAssertEqual(LocalUsage.remoteForSnapshot(stale, snapshot: snap, period: .all), stale)
+        for period in [Period.today, .week, .month] {
+            XCTAssertNil(LocalUsage.remoteForSnapshot(stale, snapshot: snap, period: period))
+            XCTAssertEqual(LocalUsage.remoteForSnapshot(current, snapshot: snap, period: period), current)
+        }
+    }
+
     func testStatusFeedDecoding() {
         let feed = StatusFeed(json("""
         {"sources":[{"id":"codex","status":"stale","reason":"rpc_timeout",
@@ -106,5 +120,39 @@ final class EFeaturesTests: XCTestCase {
         XCTAssertEqual(feed.skipped, ["gemini"])
         XCTAssertEqual(feed.ttl, 360)
         XCTAssertTrue(feed.fromCache)
+    }
+
+    func testStatusPrefersEffectiveCacheTTLWhenPresent() {
+        let feed = StatusFeed(json(#"{"cache_ttl_seconds":120,"effective_cache_ttl_seconds":360}"#))
+        XCTAssertEqual(feed.ttl, 360)
+    }
+
+    func testPriceEditorPreservesFractionalTariffs() {
+        let row = PriceRow(pattern: "fixture", raw: json("""
+        {"input":0.0145,"cache_read":"0.00087","cache_write":0.03,"output":2,"peak_multiplier":1.025}
+        """))
+        XCTAssertEqual(row.input, "0.0145")
+        XCTAssertEqual(row.cacheRead, "0.00087")
+        XCTAssertEqual(row.cacheWrite, "0.03")
+        XCTAssertEqual(row.output, "2")
+        XCTAssertEqual(row.peakMultiplier, "1.025")
+        XCTAssertEqual(PriceRow(pattern: "").input, "")
+    }
+
+    func testPriceAndBindingRowsKeepDistinctIdentityWhileEditing() {
+        var first = PriceRow(pattern: "")
+        let second = PriceRow(pattern: "")
+        let firstID = first.id
+        XCTAssertNotEqual(firstID, second.id)
+        first.pattern = "edited"
+        XCTAssertEqual(first.id, firstID)
+        XCTAssertEqual([first, second].filter { $0.id != firstID }.map(\.id), [second.id])
+
+        var binding = ModelBindingRow(alias: "", target: "")
+        let other = ModelBindingRow(alias: "", target: "")
+        let bindingID = binding.id
+        XCTAssertNotEqual(bindingID, other.id)
+        binding.alias = "edited"
+        XCTAssertEqual(binding.id, bindingID)
     }
 }

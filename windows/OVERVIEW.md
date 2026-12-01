@@ -14,7 +14,7 @@
 
 </div>
 
-基于 [Gary23333/agent-meter](https://github.com/Gary23333/agent-meter) 的独立 Windows 移植版。当前版本已同步上游 11 月 24 日主线。首次扫描会先展示近期 Codex 用量小计。压缩历史较多时，可在托盘菜单开启「加速 Codex 历史扫描」以缩短下次启动的等待时间。
+基于 [Gary23333/agent-meter](https://github.com/Gary23333/agent-meter) 的独立 Windows 移植版。Windows 主线已同步上游 0.13.6。首次扫描会先展示近期 Codex 用量小计。压缩历史较多时，可在托盘菜单开启「加速 Codex 历史扫描」以缩短下次启动的等待时间。
 
 <p align="center">
   <img src="assets/screenshot.png" width="400" alt="深色托盘弹层，虚构演示数据">

@@ -1,7 +1,27 @@
 import SwiftUI
 
-/// 报告与分享卡的唯一数据源：口径与「本机消耗」页一致，直接复用 LocalUsage.merged。
+enum UsageScope: String, CaseIterable, Identifiable {
+    case local, allDevices
+
+    var id: String { rawValue }
+    var label: String { self == .local ? "本机" : "全部设备" }
+    var routePrefix: String { self == .local ? "" : "all-devices/" }
+}
+
+/// 报告与分享卡共用消耗页的多设备汇总。
 struct ReportData {
+    enum CoverageIssue: Equatable {
+        case awaitingLocal, awaitingHistory, unalignedWindow
+
+        var message: String {
+            switch self {
+            case .awaitingLocal: return "本机用量待读取"
+            case .awaitingHistory: return "等待读取云端设备记录"
+            case .unalignedWindow: return "等待云端统计周期对齐"
+            }
+        }
+    }
+
     struct CostPart: Identifiable {
         let id: String
         let label: String
@@ -29,19 +49,15 @@ struct ReportData {
         let cost: String
     }
 
-    struct ImageUsage {
-        let images: Double
-        let calls: Double?
-        let cost: String
-        let quality: String
-        let partial: Bool
-    }
-
-    let imageUsage: ImageUsage?
+    let imageUsage: LocalUsage.ImageUsage?
     let hasTokenUsage: Bool
     let deepseek: LocalUsage.DeepSeekPeak
     let period: Period
+    let scope: UsageScope
     let generatedAt: Date
+    let usageThrough: Date
+    let restoredFromDisk: Bool
+    let restoredLegacyWindow: Bool
     let totalTokens: Double
     let requests: Double
     let freshInput: Double
@@ -58,10 +74,22 @@ struct ReportData {
     let totalIsLowerBound: Bool
     let apps: [AppRow]
     let models: [ModelRow]
-    let includesLocal: [String]
+    let hasSyncedUsage: Bool
+    let coverageIssue: CoverageIssue?
     let sourceNote: String
     let appCount: Int
     let periodStatus: String?
+
+    var scopeLabel: String {
+        if scope == .local { return "本机消耗" }
+        if coverageIssue == .awaitingLocal { return "云端 · 本机待汇总" }
+        return coverageIssue != nil ? "本机 · 云端待汇总" : scope.label
+    }
+
+    var shareSourceLabel: String {
+        if let coverageIssue { return coverageIssue.message }
+        return hasSyncedUsage ? "含已同步设备记录" : "数据来自本机账本"
+    }
 
     var dateRange: String {
         let formatter = DateFormatter()
@@ -72,12 +100,12 @@ struct ReportData {
         let days: Int
         switch period {
         case .today: days = 0
-        case .week: days = 6
-        case .month: days = 29
-        case .all: return "全部本机历史 · 截至 " + formatter.string(from: generatedAt)
+        case .week: days = restoredLegacyWindow ? 7 : 6
+        case .month: days = restoredLegacyWindow ? 30 : 29
+        case .all: return "全部历史 · 截至 " + formatter.string(from: usageThrough)
         }
-        let end = formatter.string(from: generatedAt)
-        let start = formatter.string(from: calendar.date(byAdding: .day, value: -days, to: generatedAt) ?? generatedAt)
+        let end = formatter.string(from: usageThrough)
+        let start = formatter.string(from: calendar.date(byAdding: .day, value: -days, to: usageThrough) ?? usageThrough)
         return days == 0 ? end : start + " — " + end
     }
 
@@ -93,19 +121,23 @@ struct ReportData {
         return "未计价：" + names + more + "，费用为下界"
     }
 
-    static func build(snapshot: Snapshot, period: Period, now: Date) -> ReportData? {
-        let imageMetric = snapshot.sources.first { $0.id == "codex" }?.metric("image_generation")
-        let imageValue = imageMetric?.value ?? .null
-        let imagePeriod = imageValue["periods"][period.rawValue]
-        let merged = LocalUsage.merged(snapshot: snapshot, period: period)
-        guard merged != nil || !imagePeriod.isNull else { return nil }
+    static func build(snapshot: Snapshot, remote: JSON? = nil, period: Period, scope: UsageScope = .allDevices,
+                      localPending: Bool = false, syncHistoryPending: Bool = false, now: Date) -> ReportData? {
+        let selectedRemote = scope == .allDevices ? remote : nil
+        let remote = LocalUsage.remoteForSnapshot(selectedRemote, snapshot: snapshot, period: period)
+        let coverageIssue: CoverageIssue? = if localPending {
+            .awaitingLocal
+        } else if scope == .allDevices && syncHistoryPending {
+            .awaitingHistory
+        } else if selectedRemote?.isNull == false && remote == nil {
+            .unalignedWindow
+        } else {
+            nil
+        }
+        let imageUsage = LocalUsage.imageUsage(snapshot: snapshot, remote: remote, period: period)
+        let merged = LocalUsage.mergedAll(snapshot: snapshot, remote: remote, period: period)
+        guard merged != nil || imageUsage != nil else { return nil }
         let data = merged ?? .object([:])
-        let imageUsage: ImageUsage? = imagePeriod.isNull ? nil : ImageUsage(
-            images: imagePeriod["images"].double ?? 0,
-            calls: imageValue["call_counts_available"].bool == true ? imagePeriod["calls"].double : nil,
-            cost: imagePeriod["estimated_cost"].double.map { Fmt.amount($0, unit: imageValue["currency"].string) } ?? "—",
-            quality: imageValue["quality_assumption"].string ?? "high",
-            partial: imageMetric?.status != "available")
         let totals = data["totals"]
         func groupCost(_ g: JSON) -> [String: Double] { LocalUsage.groupCost(g, data: data) }
 
@@ -119,7 +151,7 @@ struct ReportData {
         // 按应用聚合
         var appMap: [String: (tokens: Double, requests: Double, costs: [String: Double])] = [:]
         for g in data["groups"].array {
-            let app = g["app"].string ?? "其他"
+            let app = Catalog.applicationID(g["app"].string ?? "其他")
             var row = appMap[app] ?? (0, 0, [:])
             row.tokens += g["total_tokens"].double ?? 0
             row.requests += g["requests"].double ?? 0
@@ -132,7 +164,7 @@ struct ReportData {
                    fraction: total > 0 ? value.tokens / total : 0)
         }
 
-        // 按模型聚合：同应用内同一模型的不同写法合并，与「本机消耗」页一致。
+        // 按模型聚合：同应用内同一模型的不同写法合并，与「消耗」页一致。
         struct Bucket {
             var name: String
             var app: String
@@ -142,7 +174,7 @@ struct ReportData {
         var modelMap: [String: Bucket] = [:]
         for g in data["groups"].array {
             let raw = g["model"].string ?? "未知模型"
-            let app = g["app"].string ?? ""
+            let app = Catalog.applicationID(g["app"].string ?? "")
             let key = app + "\u{1}" + Catalog.modelKey(raw)
             var bucket = modelMap[key] ?? Bucket(name: Catalog.modelLabel(raw), app: app, tokens: 0, costs: [:])
             bucket.tokens += g["total_tokens"].double ?? 0
@@ -167,18 +199,33 @@ struct ReportData {
             costParts.append(CostPart(id: "local-\(unit)", label: "价格表", text: Fmt.amount(amount, unit: unit)))
         }
 
-        let includesLocal = data["includes_local"].array.compactMap { $0.string }
-        var sourceNames = includesLocal.map { Catalog.brand($0).name }
-        if imageUsage != nil { sourceNames.append("Codex 生图") }
-        var sourceNote = sourceNames.isEmpty ? "本机记录"
-            : "数据来自 " + sourceNames.joined(separator: "、") + " 本机记录"
+        let hasSyncedTokens = (data["remote_tokens"].double ?? 0) > 0
+        let hasSyncedUsage = hasSyncedTokens || (data["remote_requests"].double ?? 0) > 0
+            || (imageUsage?.remoteImages ?? 0) > 0
+        var sourceNames = data["includes_local"].array.compactMap(\.string).map { Catalog.brand($0).name }
+        if let imageUsage, imageUsage.localStatus != nil, imageUsage.remoteImages == 0 || imageUsage.images > imageUsage.remoteImages {
+            sourceNames.append("Codex 生图")
+        }
+        var sourceNote = "数据来自本机记录"
+        if hasSyncedUsage {
+            sourceNote = sourceNames.isEmpty ? "数据来自其他设备的同步记录" : "数据来自本机与已同步设备"
+        } else if !sourceNames.isEmpty {
+            sourceNote = "数据来自 " + sourceNames.joined(separator: "、") + " 本机记录"
+        }
+        if hasSyncedTokens { sourceNote += " · 同步 Token 费用按谷价估算" }
+        let restored = snapshot.raw["restored_from_disk"].bool == true
+        if restored { sourceNote += " · 使用上次采集记录" }
+        if let coverageIssue { sourceNote += " · " + coverageIssue.message }
         if let n = totals["unclassified"].double, n > 0 { sourceNote += " · " + Fmt.tokens(n) + " Token 未拆分、未估价" }
-        // Several ledgers expose reasoning separately. Include it in output
-        // so the composition adds up to the headline total.
-        let reasoning = data["groups"].array.reduce(0.0) { $0 + ($1["reasoning"].double ?? 0) }
+        let reasoning = totals["reasoning"].double ?? 0
+        let localThrough = snapshot.collectedAt ?? now
+        let projectedThrough = remote?["periods"][period.rawValue]["through_day"].string ?? remote?["through_day"].string
+        let remoteThrough = period == .all && hasSyncedUsage ? Fmt.parseDay(projectedThrough) : nil
         return ReportData(imageUsage: imageUsage, hasTokenUsage: merged != nil,
                           deepseek: LocalUsage.deepseekPeak(data: data),
-                          period: period, generatedAt: now,
+                          period: period, scope: scope, generatedAt: now,
+                          usageThrough: max(localThrough, remoteThrough ?? localThrough), restoredFromDisk: restored,
+                          restoredLegacyWindow: LocalUsage.restoredLegacyWindow(snapshot: snapshot, period: period),
                           totalTokens: total,
                           requests: totals["requests"].double ?? 0,
                           freshInput: totals["fresh_input"].double ?? 0,
@@ -191,7 +238,7 @@ struct ReportData {
                           unpricedModels: data["unpriced_models"].array.compactMap { $0.string },
                           totalIsLowerBound: data["total_is_lower_bound"].bool == true,
                           apps: apps, models: models,
-                          includesLocal: includesLocal, sourceNote: sourceNote,
+                          hasSyncedUsage: hasSyncedUsage, coverageIssue: coverageIssue, sourceNote: sourceNote,
                           appCount: appMap.count,
                           periodStatus: data["period_status"].string)
     }
