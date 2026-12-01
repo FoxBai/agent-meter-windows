@@ -485,6 +485,28 @@ try {
             Start-Sleep -Seconds 2
             Invoke-TrayMenu $app '加速 Codex 历史扫描'
             Wait-IndexFiles $pref $enable
+            if ($enable -and [version]$version.FileVersion -ge [version]'0.1.0.54') {
+                $processCondition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$app.Id)
+                if (-not (Get-Panel)) { Click-Tray }
+                $panel = Wait-Panel $true '打开正式面板核对本机账本'
+                Click-Control (@(Get-NavigationTabs $panel) | Where-Object { $_.Current.Name -eq '用量' })
+                $until = [DateTime]::UtcNow.AddSeconds(15)
+                $empty = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'Codex 目录内没有日志')
+                do {
+                    Start-Sleep -Milliseconds 150
+                    $notice = $panel.FindFirst($desc,$empty)
+                } while (-not $notice -and [DateTime]::UtcNow -lt $until)
+                if (-not $notice) { throw '空目录的正式用量页缺少读取说明' }
+                $button = $panel.FindFirst($desc,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'复制 Codex 日志根目录'))
+                Click-Control $button
+                $until = [DateTime]::UtcNow.AddSeconds(3)
+                do {
+                    Start-Sleep -Milliseconds 100
+                    $copied = Get-Clipboard -Raw
+                } while ($copied -ne $env:CODEX_HOME -and [DateTime]::UtcNow -lt $until)
+                if ($copied -ne $env:CODEX_HOME) { throw '复制位置与实际使用的临时目录不一致' }
+                Record '正式用量页识别空目录，复制位置与采集目录一致'
+            }
             Invoke-TrayMenu $app '退出'
             if (-not $app.WaitForExit(5000)) { throw '正式实例未退出' }
         }
