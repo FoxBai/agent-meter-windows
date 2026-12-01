@@ -227,14 +227,12 @@ def zcode_activities(db_path, window_start, idle_seconds, now):
 
 def codex_image_activities(history_db, window_start, idle_seconds, now):
     db = resolve_history_db(history_db)
-    threads = history_threads(db, now) if db is not None else None
+    threads = history_threads(db, now, window_start=window_start) if db is not None else None
     if threads is None:
         raise SourceError("codex_history_unavailable")
     per_thread = {}
     for thread_id, created_ms, status in threads:
         seconds = created_ms / 1000
-        if not window_start <= seconds <= now:
-            continue
         state = per_thread.setdefault(thread_id, {
             "started": seconds, "last": seconds, "calls": 0, "failed": 0, "generating": 0,
             "last_status": "unknown"})

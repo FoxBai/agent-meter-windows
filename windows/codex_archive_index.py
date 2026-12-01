@@ -3,6 +3,7 @@ import hashlib
 import os
 from pathlib import Path
 import sqlite3
+import stat
 
 
 ENABLED = "codex-archive-index.enabled"
@@ -24,10 +25,22 @@ class CodexArchiveIndex:
         self.present = set()
         self.hits = 0
 
+    def _enabled(self):
+        try:
+            return stat.S_ISREG((self.directory / ENABLED).stat().st_mode)
+        except FileNotFoundError:
+            return False
+        except OSError:
+            # 设置暂不可读时走源日志，并保留已有索引。
+            return None
+
     def __enter__(self):
-        if self.directory and not (self.directory / ENABLED).is_file():
+        if not self.directory:
+            return self
+        enabled = self._enabled()
+        if enabled is False:
             self._remove_files()
-        elif self.directory:
+        elif enabled:
             try:
                 self._open()
             except sqlite3.DatabaseError as exc:
@@ -76,7 +89,7 @@ class CodexArchiveIndex:
                 self._failed(exc)
             finally:
                 self._close()
-        if self.directory and (not (self.directory / ENABLED).is_file() or self.corrupt):
+        if self.directory and (self.corrupt or self._enabled() is False):
             # 扫描中关闭开关时，等连接释放后清理。中途退出则在下次刷新补做。
             self._remove_files()
 

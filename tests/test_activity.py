@@ -15,12 +15,14 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from agent_meter import activity as activity_module
+from agent_meter import codex_images
 # The real zstd binary; activity decompression uses the shared zstd module.
 from agent_meter.activity import collect_activity
 from agent_meter.collector import SnapshotService, default_config
@@ -124,6 +126,46 @@ class ZCodeTests(unittest.TestCase):
 
 
 class CodexImageTests(unittest.TestCase):
+    def test_rolling_window_filters_boundaries_and_reuses_query(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "history.sqlite"
+            start, end = WINDOW_START + 10, NOW + 10
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("CREATE TABLE thread_items(thread_id TEXT, created_at_ms INTEGER, item_json TEXT, item_type TEXT)")
+                for millis in (start*1000-1, start*1000, end*1000, end*1000+1):
+                    db.execute("INSERT INTO thread_items VALUES (?, ?, ?, 'imageGeneration')",
+                               (str(millis), millis, '{"status":"completed"}'))
+                db.execute("INSERT INTO thread_items VALUES ('other', ?, 'bad json', 'message')", (end*1000,))
+            all_rows = codex_images.history_threads(path, end)
+            self.assertEqual(len(all_rows), 4)
+            with patch.object(codex_images, "read_history_threads", wraps=codex_images.read_history_threads) as read:
+                for left, right in ((start, end), (start+0.001, end+0.001)):
+                    expected = [r for r in all_rows if left <= r[1]/1000 <= right]
+                    self.assertEqual(codex_images.history_threads(path, right, window_start=left), expected)
+                self.assertEqual(read.call_count, 1)
+            # 旧记录即使携带损坏的 JSON，也不会阻断近期的活动状态计算。
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("INSERT INTO thread_items VALUES ('old', 0, 'invalid', 'imageGeneration')")
+            recent = activity_module.codex_image_activities(path, start, IDLE, end)
+            self.assertEqual({r["session_id"] for r in recent}, {str(start*1000), str(end*1000)})
+
+    def test_wal_changes_visible_to_next_poll(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "history.sqlite"
+            with closing(sqlite3.connect(path)) as db:
+                db.execute("PRAGMA journal_mode=WAL")
+                db.execute("PRAGMA wal_autocheckpoint=0")
+                db.execute("CREATE TABLE thread_items(thread_id, created_at_ms, item_json, item_type)")
+                db.execute("INSERT INTO thread_items VALUES ('sample', ?, ?, 'imageGeneration')",
+                           (NOW*1000, '{"status":"generating"}'))
+                db.commit()
+                first = activity_module.codex_image_activities(path, WINDOW_START, IDLE, NOW)
+                self.assertEqual(first[0]["status"], "running")
+                db.execute("""UPDATE thread_items SET item_json='{"status":"completed"}'""")
+                db.commit()
+                next_rows = activity_module.codex_image_activities(path, WINDOW_START, IDLE, NOW)
+                self.assertEqual(next_rows[0]["status"], "completed")
+
     def test_explicit_call_statuses_and_recency(self):
         threads = [
             ("thread-running", ms_ago(120), "generating"),

@@ -21,6 +21,7 @@ from pathlib import Path
 from .model import period_bounds
 from .model import DISPLAY_ZONE, SourceError, metric
 from .exchange_rates import FX_FALLBACK
+from .record_cache import wal_stamp
 
 # GPT Image 2.5 输出 token 官方单价（USD / 百万 token）。
 OUTPUT_PRICE_PER_MILLION = Decimal("30")
@@ -46,13 +47,15 @@ HISTORY_CACHE_MAX = 4
 
 _png_cache = {}       # path -> ((mtime_ns, size), width, height)
 _history_cache = {}   # path -> (stamp, expires_at, statuses|None)
-_thread_cache = {}    # path -> (stamp, expires_at, threads|None)
+_thread_cache = {}    # (path, bounds_ms) -> (stamp, expires_at, threads|None)
 
 HISTORY_SQL = ("SELECT created_at_ms, json_extract(item_json,'$.status')"
                " FROM thread_items WHERE item_type='imageGeneration'")
 
-THREAD_HISTORY_SQL = ("SELECT thread_id, created_at_ms, json_extract(item_json,'$.status')"
-                      " FROM thread_items WHERE item_type='imageGeneration'")
+_THREAD_COLUMNS = "SELECT thread_id, created_at_ms, json_extract(item_json,'$.status') FROM thread_items WHERE "
+THREAD_HISTORY_SQL = _THREAD_COLUMNS + "item_type='imageGeneration'"
+# 时间列在大字段 item_json 之前。先判断时间可跳过旧行的大字段溢出页，也适用于没有时间索引的库。
+_RECENT_THREAD_SQL = _THREAD_COLUMNS + "created_at_ms BETWEEN ? AND ? AND item_type='imageGeneration'"
 
 
 def resolve_quality(quality):
@@ -216,7 +219,7 @@ def history_statuses(history_db, now=None):
     return statuses
 
 
-def read_history_threads(history_db):
+def read_history_threads(history_db, bounds_ms=None):
     """[(thread_id, created_at_ms, status)]；读不到返回 None（与 statuses 同样降级）。
 
     活动页按 thread 聚合需要 thread_id；该库很大，只 select 三个标量，
@@ -226,18 +229,25 @@ def read_history_threads(history_db):
     if not path.is_file():
         return None
     uri = path.resolve().as_uri()
+    sql = THREAD_HISTORY_SQL if bounds_ms is None else _RECENT_THREAD_SQL
+    params = () if bounds_ms is None else bounds_ms
     conn = None
     try:
         try:
             conn = sqlite3.connect(uri + "?mode=ro", uri=True, timeout=3)
             conn.execute("PRAGMA query_only=ON")
-            rows = conn.execute(THREAD_HISTORY_SQL).fetchall()
+            rows = conn.execute(sql, params).fetchall()
         except sqlite3.Error:
             if conn is not None:
                 conn.close()
+                conn = None
+            # immutable 连接看不到尚未写回主库的记录，此时应返回来源暂不可读。
+            wal = wal_stamp(path)
+            if wal is not None and wal[2] > 0:
+                return None
             conn = sqlite3.connect(uri + "?immutable=1", uri=True, timeout=3)
             conn.execute("PRAGMA query_only=ON")
-            rows = conn.execute(THREAD_HISTORY_SQL).fetchall()
+            rows = conn.execute(sql, params).fetchall()
         return [(row[0], row[1], row[2]) for row in rows
                 if isinstance(row[0], str) and isinstance(row[1], int)
                 and not isinstance(row[1], bool)]
@@ -248,27 +258,35 @@ def read_history_threads(history_db):
             conn.close()
 
 
-def history_threads(history_db, now=None):
-    """带进程内缓存的 per-thread 调用列表；None 也会被缓存（TTL 与 statuses 一致）。"""
+def history_threads(history_db, now=None, *, window_start=None):
+    """返回闭区间内的生图调用。省略窗口时沿用完整历史。"""
     if history_db is None:
         return None
     path = Path(history_db).expanduser()
     try:
         st = path.stat()
+        stamp = (st.st_ino, st.st_mtime_ns, st.st_size, wal_stamp(path))
     except OSError:
         return None
-    key = str(path)
-    stamp = (st.st_mtime_ns, st.st_size)
     current = time.time() if now is None else float(now)
+    bounds = None
+    if window_start is not None:
+        # 按十分钟对齐读取范围，让连续轮询复用同一批行。返回前再用请求的精确时间裁剪。
+        span = HISTORY_TTL_SECONDS
+        bounds = (int(window_start // span) * span * 1000, (int(current // span) + 1) * span * 1000)
+    key = (str(path), bounds)
     cached = _thread_cache.get(key)
     if cached is not None and cached[0] == stamp and current < cached[1]:
-        return cached[2]
-    threads = read_history_threads(path)
-    _thread_cache[key] = (stamp, current + HISTORY_TTL_SECONDS, threads)
-    if len(_thread_cache) > HISTORY_CACHE_MAX:
-        oldest = min(_thread_cache, key=lambda k: _thread_cache[k][1])
-        del _thread_cache[oldest]
-    return threads
+        threads = cached[2]
+    else:
+        threads = read_history_threads(path, bounds)
+        _thread_cache[key] = (stamp, current + HISTORY_TTL_SECONDS, threads)
+        if len(_thread_cache) > HISTORY_CACHE_MAX:
+            oldest = min(_thread_cache, key=lambda k: _thread_cache[k][1])
+            _thread_cache.pop(oldest, None)
+    if threads is None or window_start is None:
+        return threads
+    return [row for row in threads if window_start <= row[1] / 1000 <= current]
 
 
 def _money(usd, currency, fx_rate):

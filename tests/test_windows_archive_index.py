@@ -124,3 +124,16 @@ class ArchiveIndexTests(unittest.TestCase):
             other.execute("BEGIN EXCLUSIVE")
             self.assertEqual(self.scan()["periods"], expected)
         self.assertEqual(self.scan()["scan"]["archive_index_hits"], 1)
+
+    def test_inaccessible_preference_keeps_source_and_existing_index(self):
+        self.marker.touch()
+        expected = self.scan()["periods"]
+        original_stat = Path.stat
+        def guarded_stat(path, *args, **kwargs):
+            if path == self.marker:
+                raise PermissionError()
+            return original_stat(path, *args, **kwargs)
+        with patch.object(Path, "stat", guarded_stat):
+            self.assertEqual(self.scan()["periods"], expected)
+            self.assertTrue(self.db.is_file())
+        self.assertEqual(self.scan()["scan"]["archive_index_hits"], 1)
